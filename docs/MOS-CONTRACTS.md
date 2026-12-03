@@ -22,13 +22,18 @@ A native solution needs an owner-selected shared resource independent of app lif
 
 The source registry lists independent packages. The inspected schema and installation routes have no pack declaration, shared configuration model or pack installation transaction. A repository publishing six packages is a catalog, not one installable product. Owners would still choose and configure packages separately.
 
-The existing provisional capability mechanism is useful: a provider can export its endpoint and scoped machine secret; a consumer can receive allowed environment values. This is not a blanket absence of integrations. Package-owned startup code could use those values with official app APIs. However, the current catalog does not select compatible providers and complete a whole pack's integrations in one coordinated install. The official Jellyfin package currently declares no media-server capability export.
+The existing provisional capability mechanism already provides the right basis for app-to-app connections. ONLYOFFICE exports its endpoint and scoped JWT; Seafile consumes those values through an allowlisted environment target. `AppPackageService.connectIntegration` reapplies the consumer and asks the app agent to connect the packages' networks. `networkConnectRequest` chooses which package joins the other's network; lifecycle reconciliation restores the relationship after containers are recreated. This is supported MOS behavior and should be reused for media-app connections, not replaced with manually managed Docker networks.
+
+For example, Prowlarr could export its API endpoint and key, and a compatible consumer could receive them through an integration slot. Package-owned reconciliation could then call the upstream app's official API. Each relationship still needs its own tested adapter and correct provider/consumer direction; a network attachment alone does not configure either app. The official Jellyfin package currently declares no media-server capability export.
+
+That connection mechanism grants network reachability and declared configuration/secrets, not filesystem access: it neither mounts a shared volume nor changes `appFolderPath`. ONLYOFFICE can exchange documents with Seafile over HTTP, whereas the download/import/playback workflow needs shared filesystem access. The remaining setup gap is selecting the apps and providers, collecting shared choices and completing the relationships through one resumable installation. Existing connection machinery should remain the foundation.
 
 A native solution needs coordinated choices, conditional dependencies, readiness tracking and resumable installation across independent app snapshots. Integrations should retain provider-scoped secret grants and explicit ownership of managed settings, preserve unrelated settings, and expose configuration-required, degraded and failed states separately. No ARR-specific behavior needs to be put into MOS core merely to run the supported upstream APIs.
 
 ## Decisions
 
 - Keep every upstream app an independent MOS package.
+- Reuse MOS capability exports, integration slots, scoped secret grants and MOS-managed network connections for app relationships.
 - Keep lab credentials, SSH material and GitHub authentication outside tracked files.
 - Do not mount other packages' data by host path, join arbitrary Docker networks, mount the Docker socket, edit MOS's database, forge official trust, or ship a separate privileged installer.
 - Do not use manual API-key copying or six separate setup guides as the finished product.
