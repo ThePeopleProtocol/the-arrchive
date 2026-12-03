@@ -4,9 +4,11 @@ A native [My Own Suite (MOS)](https://myownsuite.org/) media stack pack, aiming 
 
 ## Project status
 
-Experimental external catalog under `.mos/`. The first package is Prowlarr; its real-container checks pass on the HP lab. The complete media pack is not implemented or ready for everyday use.
+Experimental external catalog under `.mos/`. The first package is Prowlarr; its real-container and native MOS installation checks pass on the HP lab. See [the validation record](docs/VALIDATION.md). The complete media pack is not implemented or ready for everyday use.
 
 Native shared storage and coordinated installation require MOS platform work. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts.
+
+For the experimental Prowlarr preview, add `https://github.com/ThePeopleProtocol/the-arrchive/tree/feat/media-catalog` in MOS Apps. This branch is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
 
 ## Development
 
