@@ -30,6 +30,29 @@ That connection mechanism grants network reachability and declared configuration
 
 A native solution needs coordinated choices, conditional dependencies, readiness tracking and resumable installation across independent app snapshots. Integrations should retain provider-scoped secret grants and explicit ownership of managed settings, preserve unrelated settings, and expose configuration-required, degraded and failed states separately. No ARR-specific behavior needs to be put into MOS core merely to run the supported upstream APIs.
 
+## Implementation assessment for an upstream MOS PR
+
+This is a medium-sized platform feature. The mount mechanism exists; ownership, authorization and lifecycle make up most of the new work. A preliminary estimate is roughly 20–30 affected files including tests and documentation, subject to the upstream design review. No upstream implementation or upstream PR has been made yet.
+
+A focused first PR should add shared MOS-managed storage and explicit service grants, reusing the existing connection UI and relationship machinery where suitable. Storage-only connections must not automatically join Docker networks. It should leave the existing private `storage.folders` behavior unchanged and avoid ARR-specific branches in MOS core.
+
+The implementation crosses these areas:
+
+| Area | Required behavior |
+| --- | --- |
+| Manifest and source gates | Optional shared-storage declarations with bounded mount locations and access requests; canonical schema, semantic checks, reference docs and a minimum-MOS-version gate move together. External-source install and update permission reviews must name file access and require consent for an expansion. |
+| State and ownership | Stable storage-resource identity and explicit per-service grants, independent of an app snapshot's lifetime. Removing a connection revokes access; uninstalling an app never deletes shared files or leaves a surviving consumer dependent on a deleted provider snapshot. |
+| Runtime projections and app agent | Resolve only MOS-approved resource IDs to host paths, verify grants at the privileged boundary, reject traversal/symlink escapes and undeclared access, and enforce read-only/read-write bind mounts. Agent and Suite Manager contract changes ship in one managed update. |
+| Connections UI and lifecycle | Owner sees which folders an app can read or change, approves a grant, and can revoke it. Applying or revoking a mount requires safe container recreation; restart, update, unavailable drives and interrupted operations must preserve the grant's meaning. |
+| Backup and recovery | Preserve resource/grant metadata and restore bindings without treating bulk media as an ordinary app configuration volume. A restored instance must not acquire access to an unrelated resource with a reused name. |
+| Tests | Real multi-container read/write and read-only checks, denied access without a grant, path escape attempts, revocation after recreation, independent restart/update/uninstall, drive disappearance and restore of relationships. |
+
+A second focused change should address filesystem suitability for persistent shared libraries. `shared/storage-contract.cjs` currently allows app folders on exFAT, NTFS and FAT32, while ext4 is allowed for backups only. Adding ext4 for app data needs correct ownership/mode preparation and appropriate owner-facing guidance; changing an allowlist alone is insufficient. Neither automatic formatting nor moving existing libraries belongs in that change.
+
+For ARR, importing services need source and destination beneath one common filesystem mount; separate bind mounts can defeat hardlinks even on one underlying filesystem, as described by [Linux's link(2) contract](https://man7.org/linux/man-pages/man2/link.2.html). Mount geometry, access boundaries and actual hardlink/rename tests therefore belong in the acceptance criteria. One common workspace grant to an importing service must not be presented as access restricted to one child folder if the service can reach its siblings. The downloader can receive only the downloads subtree, while the media server can receive the media subtree read-only.
+
+Coordinated pack installation is a separate feature and should not be bundled into the shared-storage PR. Shared storage can be reviewed and proven with small test packages first; the one-install ARR experience still needs the coordinated setup work afterwards.
+
 ## Decisions
 
 - Keep every upstream app an independent MOS package.
