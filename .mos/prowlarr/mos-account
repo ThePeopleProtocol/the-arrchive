@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+fail() { printf '{"error":"%s","detail":"%s"}\n' "$1" "$2"; exit 1; }
+IFS= read -r account || [[ -n ${account:-} ]] || fail failed 'No account input.'
+printf '%s' "$account" | jq -e 'type == "object" and (.username | type == "string" and length > 0) and (.password | type == "string" and length >= 8)' >/dev/null 2>&1 || fail password-rejected 'Provide a sign-in name and a password of at least eight characters.'
+[[ ${MOS_API_KEY:-} =~ ^[0-9a-f]{32}$ ]] || fail failed 'Internal API key is unavailable.'
+[[ ${MOS_ARR_PORT:-} =~ ^[0-9]+$ && ${MOS_ARR_API_VERSION:-} =~ ^[0-9]+$ ]] || fail failed 'Package API configuration is unavailable.'
+base="http://127.0.0.1:$MOS_ARR_PORT"
+api="$base/api/v$MOS_ARR_API_VERSION"
+request() {
+  curl --silent --fail --max-time 8 -X "$1" -H 'Content-Type: application/json' \
+    -H @<(printf 'X-Api-Key: %s\n' "$MOS_API_KEY") --data-binary @- "$api$2"
+}
+deadline=$((SECONDS + 80))
+until host=$(request GET /config/host </dev/null 2>/dev/null) && printf '%s' "$host" | jq -e '.id' >/dev/null 2>&1; do
+  (( SECONDS < deadline )) || fail not-ready 'The application API is not ready.'
+  sleep 1
+done
+body=$(printf '%s\n%s\n' "$host" "$account" | jq -sc '.[0] + {username: .[1].username, password: .[1].password, passwordConfirmation: .[1].password, authenticationMethod: "forms", authenticationRequired: "enabled", analyticsEnabled: false, updateAutomatically: false}')
+printf '%s' "$body" | request PUT /config/host >/dev/null 2>&1 || fail failed 'The application could not set the administrator account.'
+headers=$(printf '%s' "$account" | jq -r '"username=" + (.username | @uri) + "&password=" + (.password | @uri) + "&rememberMe=off"' | curl --silent --max-time 8 -o /dev/null -D - -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$base/login") || fail not-ready 'The application did not answer the sign-in check.'
+printf '%s' "$headers" | grep -qi '^Set-Cookie:' || fail failed 'The application did not issue a sign-in cookie.'
+printf '%s' "$headers" | tr -d '\r' | grep -qix 'Location: /' || fail failed 'The application did not accept the new sign-in.'
+printf '{"result":"updated"}\n'

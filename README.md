@@ -4,7 +4,17 @@ A native [My Own Suite (MOS)](https://myownsuite.org/) media stack pack, aiming 
 
 ## Project status
 
-Initial project setup. The pack is not implemented or ready to install yet.
+Experimental external catalog under `.mos/`. The first package is Prowlarr; its real-container checks pass on the HP lab. The complete media pack is not implemented or ready for everyday use.
+
+Native shared storage and coordinated installation require MOS platform work. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts.
+
+## Development
+
+Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a current MOS source checkout, then run `npm run check`. This uses MOS's own manifest, external-source, identity and compatibility validators, plus a check for immutable Dockerfile base images. `MOS_PLATFORM_VERSION` defaults to the lab's `0.24.0` and can be overridden.
+
+The upstream MOS checkout in this laptop's `Documents/GitHub` is older than the lab; do not use it as the platform reference without updating it. The lab baseline is MOS source commit `6ca05f64e134c03a17d5702ade18c99adc75c650`.
+
+On a disposable Linux Docker host, build `.mos/prowlarr` as `arrchive-prowlarr:dev`, then run `python3 tests/lab/prowlarr.py`. It creates a uniquely named test container and volume, publishes no host ports, and removes only those test resources afterwards. The password and API key are generated in memory. This test is destructive only to the data it creates.
 
 ## Planned core stack
 
@@ -24,4 +34,4 @@ Initial project setup. The pack is not implemented or ready to install yet.
 
 ## First implementation milestone
 
-Investigate the current MOS package, integration, and storage architecture, then build and test the smallest complete stack using legally distributable media fixtures.
+Resolve the native MOS contracts described in the findings, then build and test the smallest complete stack using legally distributable media fixtures. The full requested scope is preserved in [the project brief](docs/PROJECT-BRIEF.md).
