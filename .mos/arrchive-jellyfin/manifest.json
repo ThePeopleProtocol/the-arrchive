@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "arrchive-jellyfin",
   "name": "Jellyfin (Arrchive)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "appVersion": "12.4",
   "minimumMosVersion": "0.25.0",
   "architectures": [
