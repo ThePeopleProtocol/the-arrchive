@@ -8,7 +8,7 @@ Experimental external catalog under `.mos/`, with six independent packages: Jell
 
 Native shared storage is implemented and lab-tested on our private MOS fork. A coordinated installation prototype is deployed there against these real packages, using `.mos/packs.json`; its owner flow is not yet qualified. The public MOS release does not support this setup yet. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts. A MOS PR will follow a working real-stack proof.
 
-The development branch is `feat/media-catalog`. The latest six-app work is local pending approval to publish that catalog branch; the public branch still contains the earlier Prowlarr milestone. This setup requires the private MOS 0.25.0 development build and is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
+The six-app development catalog is published on [`feat/media-catalog`](https://github.com/ThePeopleProtocol/the-arrchive/tree/feat/media-catalog). This setup requires the private MOS 0.25.0 development build and is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
 
 ## Development
 
@@ -33,6 +33,24 @@ On a disposable Linux Docker host, build `.mos/prowlarr` as `arrchive-prowlarr:d
 - Shared storage with verified permissions and hardlink support where available.
 - Secure defaults, useful health checks, and recoverable configuration.
 - Updates and pack removal that preserve existing media.
+
+## How the group fits together
+
+The MOS pack coordinates installation and maintenance. It does not need another always-running control application. Once configured, the apps communicate directly through their declared connections.
+
+| Role | App or resource |
+| --- | --- |
+| Set up the group, approve access, manage app updates and recovery | MOS / Suite Manager |
+| Find films and series, make requests, see availability | Seerr |
+| Watch media and manage playback accounts | Jellyfin |
+| Configure search sources once and synchronize them to the managers | Prowlarr |
+| Choose releases, manage movie/series libraries and import downloads | Radarr / Sonarr |
+| Download and seed | qBittorrent |
+| Keep downloads and libraries accessible with explicit file permissions | MOS-managed shared storage |
+
+Seerr and Jellyfin are the two everyday entry points. Prowlarr is the search-source hub. Shared storage is the file hub; it is not an extra app. Radarr currently publishes the workspace capability, but MOS preserves that resource and its grants independently of Radarr's installation lifetime. Radarr does not orchestrate the other apps.
+
+The preferred long-term player is MOS's existing Jellyfin package. The experimental community variant supplies the media-server export and read-only shared-library integration that the core package currently lacks. Reusing the core package requires compatible additions there and explicit support for referring to a core-catalog app from an external pack. That work must preserve existing Jellyfin accounts, libraries and viewing history, and must not silently replace an installed package or copy an official trust claim. The duplicate recipe can be retired after that path is tested.
 
 ## First implementation milestone
 
