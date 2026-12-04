@@ -9,14 +9,15 @@ if (!mosRoot) {
 }
 const contracts = path.join(path.resolve(mosRoot), 'suite-manager/backend/src/apps');
 const { validateAppPackageManifest } = require(path.join(contracts, 'package-manifest.cjs'));
-const { collectPackageFiles, digestAppPackage } = require(path.join(contracts, 'package-contracts.cjs'));
+const { collectPackageFiles, digestAppPackage, namespacedPackageId } = require(path.join(contracts, 'package-contracts.cjs'));
 const { buildSourceRecord, validateExternalCandidate } = require(path.join(contracts, 'external-source-registry.cjs'));
 const { execFileSync } = require('node:child_process');
 const officialPackageIds = fs.readdirSync(path.join(mosRoot, 'apps')).filter(id => fs.existsSync(path.join(mosRoot, 'apps', id, 'manifest.json')));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
 const source = { ...buildSourceRecord({repository: 'https://github.com/ThePeopleProtocol/the-arrchive'}), path: '.mos', revision };
-const platformVersion = process.env.MOS_PLATFORM_VERSION || '0.24.0';
+const platformVersion = process.env.MOS_PLATFORM_VERSION || '0.25.0';
 let failures = 0;
+const packages = [];
 for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true})) {
   if (!entry.isDirectory()) continue;
   const packageDir = path.join(root, '.mos', entry.name);
@@ -33,10 +34,19 @@ for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true
       }
     }
     if (errors.length) throw new Error(errors.join('\n  '));
+    packages.push({manifest, packageId:manifest.id,namespacedPackageId:namespacedPackageId(source,manifest.id),packageDigest:digestAppPackage(packageDir),permissions:[],errors:[]});
     console.log(`${manifest.id} ${manifest.version}: valid external package (${digestAppPackage(packageDir)})`);
   } catch (error) {
     failures += 1;
     console.error(`${entry.name}:\n  ${error.message}`);
   }
+}
+if (fs.existsSync(path.join(root,'.mos/packs.json'))) {
+  try {
+    const {readPackCatalog} = require(path.join(contracts,'app-pack-manifest.cjs'));
+    const catalog=readPackCatalog(path.join(root,'.mos'),packages,platformVersion);
+    for (const error of catalog.packErrors) {failures++;console.error(`pack ${error.id || 'catalog'}: ${error.message}`);}
+    for (const pack of catalog.packs) console.log(`${pack.id}: valid coordinated pack (${pack.applications.length} apps, ${pack.connections.length} declared connections)`);
+  } catch(error) {failures++;console.error(`Pack validation needs the private MOS app-pack implementation: ${error.message}`);}
 }
 if (failures) process.exitCode = 1;

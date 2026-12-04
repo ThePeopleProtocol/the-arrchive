@@ -10,4 +10,5 @@ else
   stored_key=$(xmlstarlet sel -t -v '/Config/ApiKey' /config/config.xml)
   [[ "$stored_key" == "$MOS_API_KEY" ]] || { echo 'Stored API key differs from the MOS secret. Restore the matching configuration and secret together.' >&2; exit 1; }
 fi
+/usr/local/bin/mos-reconcile &
 exec /init

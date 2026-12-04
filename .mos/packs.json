@@ -1,0 +1,43 @@
+{
+  "packVersion": 1,
+  "packs": [
+    {
+      "id": "arrchive",
+      "name": "The Arrchive",
+      "summary": "Discover, request and watch your own media, with the supporting apps connected for you.",
+      "minimumMosVersion": "0.25.0",
+      "choices": [
+        {
+          "id": "downloads",
+          "label": "Download method",
+          "default": "bittorrent",
+          "options": [
+            {"value": "bittorrent", "label": "BitTorrent", "description": "Install qBittorrent. You supply your own authorised search sources; none are included."},
+            {"value": "later", "label": "Configure later", "description": "Prepare your library and media apps without a download client. You can add BitTorrent later."}
+          ]
+        }
+      ],
+      "applications": [
+        {"id": "radarr", "package": "radarr", "storage": true},
+        {"id": "sonarr", "package": "sonarr"},
+        {"id": "downloader", "package": "qbittorrent", "when": {"choice": "downloads", "equals": "bittorrent"}},
+        {"id": "player", "package": "arrchive-jellyfin", "homepage": true},
+        {"id": "indexers", "package": "prowlarr"},
+        {"id": "discovery", "package": "seerr", "homepage": true, "accountWith": "player"}
+      ],
+      "connections": [
+        {"provider": "radarr", "capability": "workspace", "consumer": "sonarr", "slot": "files"},
+        {"provider": "radarr", "capability": "downloads", "consumer": "downloader", "slot": "files"},
+        {"provider": "radarr", "capability": "media", "consumer": "player", "slot": "files"},
+        {"provider": "downloader", "capability": "qbittorrent", "consumer": "radarr", "slot": "downloader"},
+        {"provider": "downloader", "capability": "qbittorrent", "consumer": "sonarr", "slot": "downloader"},
+        {"provider": "sonarr", "capability": "sonarr", "consumer": "indexers", "slot": "sonarr"},
+        {"provider": "radarr", "capability": "radarr", "consumer": "indexers", "slot": "radarr"},
+        {"provider": "player", "capability": "mediaServer", "consumer": "discovery", "slot": "mediaServer"},
+        {"provider": "sonarr", "capability": "sonarr", "consumer": "discovery", "slot": "sonarr"},
+        {"provider": "radarr", "capability": "radarr", "consumer": "discovery", "slot": "radarr"}
+      ],
+      "readyNotice": "Your apps are connected. Add your own authorised search sources in Prowlarr to enable downloads. No indexers, provider accounts or content are bundled."
+    }
+  ]
+}

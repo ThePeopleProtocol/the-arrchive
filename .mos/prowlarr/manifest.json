@@ -2,16 +2,24 @@
   "manifestVersion": 1,
   "id": "prowlarr",
   "name": "Prowlarr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "appVersion": "3.1.0.5799",
-  "minimumMosVersion": "0.24.0",
-  "architectures": ["amd64", "arm64"],
+  "minimumMosVersion": "0.25.0",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
   "summary": "Manage your own authorised search sources for films and series.",
   "category": "media",
   "icon": "icon.svg",
   "catalog": {
-    "description": "Prowlarr manages the indexers you choose and can synchronise them with compatible media managers. This early Arrchive package installs Prowlarr with an administrator account; coordinated stack setup is still in development.",
-    "tags": ["media", "arrchive", "indexers", "prowlarr"],
+    "description": "Manage your own authorised search sources and synchronise them with connected Sonarr and Radarr applications. No sources or third-party credentials are included.",
+    "tags": [
+      "media",
+      "arrchive",
+      "indexers",
+      "prowlarr"
+    ],
     "links": {
       "website": "https://prowlarr.com/",
       "docs": "https://wiki.servarr.com/prowlarr",
@@ -19,40 +27,149 @@
     },
     "privacy": {
       "summary": "Unreviewed community package. Searches contact the indexers you configure. Prowlarr can also contact upstream services for updates and indexer definitions.",
-      "notes": ["Analytics are disabled by the package. Runtime outbound traffic has not yet been assessed; this is not a MOS privacy review."]
+      "notes": [
+        "Analytics are disabled by the package. Runtime outbound traffic has not yet been assessed; this is not a MOS privacy review."
+      ]
     }
   },
   "setup": {
     "fields": [
-      {"id": "adminName", "type": "text", "label": "Prowlarr sign-in name", "required": true, "default": "${owner.email}"},
-      {"id": "apiKey", "type": "password", "label": "Internal API key", "required": true, "secret": true, "redactedLabel": "Generated Prowlarr API key", "generated": {"kind": "random", "bytes": 16, "encoding": "hex"}}
+      {
+        "id": "adminName",
+        "type": "text",
+        "label": "Prowlarr sign-in name",
+        "required": true,
+        "default": "${owner.email}"
+      },
+      {
+        "id": "apiKey",
+        "type": "password",
+        "label": "Internal API key",
+        "required": true,
+        "secret": true,
+        "redactedLabel": "Generated Prowlarr API key",
+        "generated": {
+          "kind": "random",
+          "bytes": 16,
+          "encoding": "hex"
+        }
+      }
     ]
   },
   "account": {
     "service": "prowlarr",
-    "command": ["/usr/local/bin/mos-account"],
-    "username": {"field": "adminName"}
+    "command": [
+      "/usr/local/bin/mos-account"
+    ],
+    "username": {
+      "field": "adminName"
+    }
   },
   "resources": {
     "services": {
       "prowlarr": {
         "dockerfile": "Dockerfile",
         "internalPort": 9696,
-        "env": {"PUID": "1000", "PGID": "1000", "UMASK": "027", "TZ": "Etc/UTC", "MOS_API_KEY": "${secret.apiKey}", "MOS_ARR_PORT": "9696", "MOS_ARR_API_VERSION": "1"},
-        "volumes": ["config:/config"]
+        "env": {
+          "PUID": "1000",
+          "PGID": "1000",
+          "UMASK": "027",
+          "TZ": "Etc/UTC",
+          "MOS_API_KEY": "${secret.apiKey}",
+          "MOS_ARR_PORT": "9696",
+          "MOS_ARR_API_VERSION": "1"
+        },
+        "volumes": [
+          "config:/config"
+        ]
       }
     }
   },
-  "routes": [{"host": "arrchive-prowlarr", "service": "prowlarr"}],
-  "health": {"type": "http", "url": "http://prowlarr:9696/ping"},
+  "routes": [
+    {
+      "host": "arrchive-prowlarr",
+      "service": "prowlarr"
+    }
+  ],
+  "health": {
+    "type": "http",
+    "url": "http://prowlarr:9696/ping"
+  },
   "onboarding": {
     "title": "Choose your sources",
     "summary": "Your administrator account is ready. This early package does not yet connect the rest of the media stack automatically.",
     "sections": [
-      {"id": "sources", "type": "note", "title": "Add sources when you are ready", "body": "Use only indexers and content you are authorised to access. No sources or third-party credentials are included. An empty indexer list is expected after installation."},
-      {"id": "access", "type": "warning", "title": "Administration address", "body": "This package publishes a password-protected HTTPS address through MOS. Its reachability follows your server's network configuration; it is not guaranteed to be local-network-only."}
+      {
+        "id": "sources",
+        "type": "note",
+        "title": "Add sources when you are ready",
+        "body": "Use only indexers and content you are authorised to access. No sources or third-party credentials are included. An empty indexer list is expected after installation."
+      },
+      {
+        "id": "access",
+        "type": "warning",
+        "title": "Administration address",
+        "body": "This package publishes a password-protected HTTPS address through MOS. Its reachability follows your server's network configuration; it is not guaranteed to be local-network-only."
+      }
     ]
   },
-  "update": {"backupRequired": true, "downtime": "brief", "rollback": "not-guaranteed"},
-  "packageFiles": ["mos-account"]
+  "update": {
+    "backupRequired": true,
+    "downtime": "brief",
+    "rollback": "not-guaranteed"
+  },
+  "packageFiles": [
+    "mos-account",
+    "mos-reconcile"
+  ],
+  "configTargets": {
+    "automation": {
+      "kind": "service-env",
+      "service": "prowlarr",
+      "allowedKeys": [
+        "MOS_SONARR_URL",
+        "MOS_SONARR_API_KEY",
+        "MOS_RADARR_URL",
+        "MOS_RADARR_API_KEY"
+      ]
+    }
+  },
+  "integrations": {
+    "sonarr": {
+      "title": "Connect sonarr",
+      "accepts": [
+        {
+          "type": "media-manager",
+          "protocol": "sonarr-api-v3",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_SONARR_URL": "${import.sonarr.url}",
+          "MOS_SONARR_API_KEY": "${import.sonarr.secrets.apiKey}"
+        }
+      }
+    },
+    "radarr": {
+      "title": "Connect radarr",
+      "accepts": [
+        {
+          "type": "media-manager",
+          "protocol": "radarr-api-v3",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_RADARR_URL": "${import.radarr.url}",
+          "MOS_RADARR_API_KEY": "${import.radarr.secrets.apiKey}"
+        }
+      }
+    }
+  }
 }

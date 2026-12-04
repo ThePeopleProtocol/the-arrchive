@@ -1,0 +1,66 @@
+#!/bin/bash
+set -uo pipefail
+umask 027
+api="http://127.0.0.1:${MOS_ARR_PORT}/api/v${MOS_ARR_API_VERSION}"
+request() {
+  curl --silent --fail --max-time 12 -X "$1" -H 'Content-Type: application/json' \
+    -H @<(printf 'X-Api-Key: %s\n' "$MOS_API_KEY") --data-binary @- "$api$2"
+}
+status() {
+  local temporary=/config/arrchive-status.json.tmp
+  printf '{"state":"%s","message":"%s"}\n' "$1" "$2" > "$temporary"
+  mv "$temporary" /config/arrchive-status.json
+}
+reconcile() {
+  request GET /system/status </dev/null >/dev/null 2>&1 || return 1
+  [[ -d /data ]] || { status configuration-required 'Connect the shared media library in MOS.'; return 1; }
+  local root=/data/media/movies
+  [[ $MOS_ARR_KIND == sonarr ]] && root=/data/media/tv
+  s6-setuidgid abc mkdir -p "$root" /data/downloads/torrents/movies /data/downloads/torrents/tv || return 1
+  local folders profiles profile
+  folders=$(request GET /rootfolder </dev/null) || return 1
+  if ! printf '%s' "$folders" | jq -e --arg root "$root" 'any(.[]; .path == $root)' >/dev/null; then
+    jq -nc --arg path "$root" '{path:$path}' | request POST /rootfolder >/dev/null || return 1
+  fi
+  profiles=$(request GET /qualityprofile </dev/null) || return 1
+  if ! printf '%s' "$profiles" | jq -e 'any(.[]; .name == "Arrchive Balanced")' >/dev/null; then
+    profile=$(printf '%s' "$profiles" | jq -ec '[.[] | select(.name == "HD-1080p")][0] // empty') || return 1
+    printf '%s' "$profile" | jq 'del(.id) | .name="Arrchive Balanced" | .upgradeAllowed=false' | request POST /qualityprofile >/dev/null || return 1
+  fi
+  local management
+  management=$(request GET /config/mediamanagement </dev/null) || return 1
+  if ! printf '%s' "$management" | jq -e '.copyUsingHardlinks == true' >/dev/null; then
+    printf '%s' "$management" | jq '.copyUsingHardlinks=true' | request PUT /config/mediamanagement >/dev/null || return 1
+  fi
+  if [[ -z ${MOS_QBT_URL:-} || -z ${MOS_QBT_KEY_MATERIAL:-} ]]; then
+    status configuration-required 'Connect a download client in MOS. Download sources can be added later.'
+    return 0
+  fi
+  [[ $MOS_QBT_URL =~ ^http://([a-z0-9-]+):([0-9]+)$ ]] || return 1
+  local host=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]} category=movies clients existing desired schema
+  [[ $MOS_ARR_KIND == sonarr ]] && category=tv
+  clients=$(request GET /downloadclient </dev/null) || return 1
+  existing=$(printf '%s' "$clients" | jq -c '[.[]|select(.name=="Arrchive qBittorrent")][0] // null') || return 1
+  if [[ $existing == null ]]; then
+    schema=$(request GET /downloadclient/schema </dev/null | jq -ec '[.[]|select(.implementation=="QBittorrent")][0] // empty') || return 1
+  else schema=$existing; fi
+  desired=$(printf '%s' "$schema" | jq --arg host "$host" --argjson port "$port" --arg category "$category" --rawfile material <(printf '%s' "$MOS_QBT_KEY_MATERIAL") '
+    .name="Arrchive qBittorrent" | .enable=true | .priority=1 |
+    .fields |= map(if .name=="host" then .value=$host elif .name=="port" then .value=$port
+      elif .name=="apiKey" then .value=("qbt_"+$material)
+      elif .name=="username" or .name=="password" then .value=""
+      elif .name=="movieCategory" or .name=="tvCategory" then .value=$category
+      elif .name=="useSsl" then .value=false else . end)') || return 1
+  printf '%s' "$desired" | request POST /downloadclient/test >/dev/null || return 1
+  if [[ $existing == null ]]; then
+    printf '%s' "$desired" | jq 'del(.id)' | request POST /downloadclient >/dev/null || return 1
+  elif [[ $(printf '%s' "$existing" | jq -cS '[.enable,.fields|.]') != $(printf '%s' "$desired" | jq -cS '[.enable,.fields|.]') ]]; then
+    printf '%s' "$desired" | request PUT "/downloadclient/$(printf '%s' "$existing"|jq -r .id)" >/dev/null || return 1
+  fi
+  status configuration-required 'Your media library and downloader are connected. Add your own authorised search sources in Prowlarr when ready.'
+}
+while true; do
+  reconcile 2>/dev/null || status degraded 'Waiting for an application or its shared media folder. MOS can retry the connection.'
+  [[ ${1:-} == --once ]] && exit 0
+  sleep 15
+done

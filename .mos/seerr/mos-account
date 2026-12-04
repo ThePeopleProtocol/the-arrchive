@@ -1,0 +1,66 @@
+const readline = require('node:readline');
+
+const local = 'http://127.0.0.1:5055/api/v1';
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+class SetupError extends Error { constructor(kind, detail) { super(detail); this.kind = kind; } }
+async function request(base, route, {data, key = process.env.API_KEY} = {}) {
+  const response = await fetch(base + route, {
+    method: data === undefined ? 'GET' : 'POST',
+    headers: {'Content-Type': 'application/json', ...(key ? {'X-Api-Key': key} : {})},
+    ...(data === undefined ? {} : {body: JSON.stringify(data)}),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new SetupError('not-ready', 'A media service is not ready to complete its connection. Retry setup in MOS.');
+  return response.status === 204 ? null : response.json();
+}
+async function put(route, data) {
+  const response = await fetch(local + route, {method: 'PUT', headers: {'Content-Type':'application/json','X-Api-Key':process.env.API_KEY},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
+  if (!response.ok) throw new SetupError('not-ready', 'A media service did not save its connection. Retry setup in MOS.');
+}
+async function configureManager(kind) {
+  const prefix = 'MOS_' + kind.toUpperCase();
+  const key = process.env[prefix + '_API_KEY'];
+  const endpoint = process.env[prefix + '_URL'];
+  if (!endpoint || !key) throw new SetupError('not-ready', 'Connect the movie and television managers in MOS before completing discovery setup.');
+  const url = new URL(endpoint);
+  const profiles = await request(endpoint, '/api/v3/qualityprofile', {key});
+  const profile = profiles.find(item => item.name === 'Arrchive Balanced');
+  const folder = kind === 'radarr' ? '/data/media/movies' : '/data/media/tv';
+  const folders = await request(endpoint, '/api/v3/rootfolder', {key});
+  if (!profile || !folders.some(item => item.path === folder)) throw new SetupError('not-ready', 'The shared library or its quality preset is still being prepared. Retry setup in MOS.');
+  const existing = await request(local, '/settings/' + kind);
+  const current = existing.find(item => item.name === 'Arrchive ' + kind);
+  const desired = {...current, name:'Arrchive ' + kind, hostname:url.hostname, port:Number(url.port || (url.protocol==='https:' ? 443 : 80)),useSsl:url.protocol==='https:',baseUrl:url.pathname.replace(/\/$/,''),apiKey:key,activeProfileId:profile.id,activeProfileName:profile.name,activeDirectory:folder,tags:[],is4k:false,isDefault:true,syncEnabled:true,preventSearch:false,tagRequests:false,overrideRule:[],...(kind==='radarr' ? {minimumAvailability:'released'} : {seriesType:'standard',animeSeriesType:'anime',enableSeasonFolders:true})};
+  if (current) await put('/settings/' + kind + '/' + current.id, desired);
+  else await request(local, '/settings/' + kind, {data:desired});
+}
+(async () => {
+  const input = readline.createInterface({input:process.stdin, terminal:false});
+  let account;
+  for await (const line of input) { account=JSON.parse(line); break; }
+  input.close();
+  if (!account?.username || typeof account.password!=='string' || account.password.length<8) throw new SetupError('password-rejected','Provide the Jellyfin sign-in chosen for this media stack.');
+  if (!process.env.MOS_JELLYFIN_URL || !process.env.API_KEY) throw new SetupError('not-ready','Connect Jellyfin in MOS before completing discovery setup.');
+  const deadline=Date.now()+80000;
+  while (true) {
+    try { await request(local,'/status'); break; }
+    catch(error) { if(Date.now()>deadline) throw error; await pause(1000); }
+  }
+  let configured;
+  try { configured=await request(local,'/settings/jellyfin'); } catch { configured=null; }
+  const media=new URL(process.env.MOS_JELLYFIN_URL);
+  const first=!configured?.ip;
+  await request(local,'/auth/jellyfin',{key:null,data:{username:account.username,password:account.password,email:account.email || account.username,...(first ? {hostname:media.hostname,port:Number(media.port||8096),useSsl:media.protocol==='https:',urlBase:media.pathname.replace(/\/$/,''),serverType:2} : {})}});
+  account=null;
+  const settings=await request(local,'/settings/jellyfin');
+  if(process.env.MOS_JELLYFIN_EXTERNAL_URL) await request(local,'/settings/jellyfin',{data:{...settings,externalHostname:process.env.MOS_JELLYFIN_EXTERNAL_URL}});
+  const libraries=await request(local,'/settings/jellyfin/library/sync',{data:{}});
+  for(const library of libraries.filter(item=>['Movies','Series'].includes(item.name))) await put('/settings/jellyfin/library/'+encodeURIComponent(library.id),{enabled:true});
+  await configureManager('radarr');
+  await configureManager('sonarr');
+  await request(local,'/settings/initialize',{data:{}});
+  console.log(JSON.stringify({result:'updated'}));
+})().catch(error=>{
+  console.log(JSON.stringify({error:error instanceof SetupError ? error.kind : 'failed',detail:error instanceof SetupError ? error.message : 'Discovery setup could not finish. Check the media connections in MOS and retry.'}));
+  process.exitCode=1;
+});

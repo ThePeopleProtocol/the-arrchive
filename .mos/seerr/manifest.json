@@ -1,0 +1,169 @@
+{
+  "manifestVersion": 1,
+  "id": "seerr",
+  "name": "Seerr",
+  "version": "0.1.0",
+  "appVersion": "3.5.2",
+  "minimumMosVersion": "0.25.0",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
+  "summary": "Seerr for your Arrchive media setup.",
+  "category": "media",
+  "icon": "icon.svg",
+  "catalog": {
+    "description": "Independent Seerr package for the Arrchive media stack. Coordinated setup is in development.",
+    "tags": [
+      "arrchive",
+      "media"
+    ],
+    "privacy": {
+      "summary": "Unreviewed community package. Privacy and outbound-traffic assessment are in progress."
+    }
+  },
+  "setup": {
+    "fields": [
+      {
+        "id": "adminName",
+        "type": "text",
+        "label": "Sign-in name",
+        "required": true,
+        "default": "${owner.email}"
+      },
+      {
+        "id": "apiKey",
+        "type": "password",
+        "label": "Internal integration key",
+        "required": true,
+        "secret": true,
+        "redactedLabel": "Generated integration key",
+        "generated": {
+          "kind": "random",
+          "bytes": 16,
+          "encoding": "hex"
+        }
+      }
+    ]
+  },
+  "account": {
+    "service": "seerr",
+    "command": [
+      "/usr/local/bin/mos-account"
+    ],
+    "username": {
+      "field": "adminName"
+    },
+    "reset": false
+  },
+  "resources": {
+    "services": {
+      "seerr": {
+        "dockerfile": "Dockerfile",
+        "internalPort": 5055,
+        "env": {
+          "API_KEY": "${secret.apiKey}",
+          "LOG_LEVEL": "warn",
+          "TZ": "Etc/UTC"
+        },
+        "volumes": [
+          "config:/app/config"
+        ]
+      }
+    }
+  },
+  "routes": [
+    {
+      "host": "arrchive-seerr",
+      "service": "seerr"
+    }
+  ],
+  "health": {
+    "type": "http",
+    "url": "http://seerr:5055/api/v1/status"
+  },
+  "update": {
+    "backupRequired": true,
+    "downtime": "brief",
+    "rollback": "not-guaranteed"
+  },
+  "packageFiles": [
+    "mos-account"
+  ],
+  "configTargets": {
+    "automation": {
+      "kind": "service-env",
+      "service": "seerr",
+      "allowedKeys": [
+        "MOS_JELLYFIN_URL",
+        "MOS_JELLYFIN_EXTERNAL_URL",
+        "MOS_SONARR_URL",
+        "MOS_SONARR_API_KEY",
+        "MOS_RADARR_URL",
+        "MOS_RADARR_API_KEY"
+      ]
+    }
+  },
+  "integrations": {
+    "mediaServer": {
+      "title": "Connect mediaServer",
+      "accepts": [
+        {
+          "type": "media-server",
+          "protocol": "jellyfin-api",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_JELLYFIN_URL": "${import.mediaServer.url}",
+          "MOS_JELLYFIN_EXTERNAL_URL": "${import.mediaServer.externalUrl}"
+        }
+      }
+    },
+    "sonarr": {
+      "title": "Connect sonarr",
+      "accepts": [
+        {
+          "type": "media-manager",
+          "protocol": "sonarr-api-v3",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_SONARR_URL": "${import.sonarr.url}",
+          "MOS_SONARR_API_KEY": "${import.sonarr.secrets.apiKey}"
+        }
+      }
+    },
+    "radarr": {
+      "title": "Connect radarr",
+      "accepts": [
+        {
+          "type": "media-manager",
+          "protocol": "radarr-api-v3",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_RADARR_URL": "${import.radarr.url}",
+          "MOS_RADARR_API_KEY": "${import.radarr.secrets.apiKey}"
+        }
+      }
+    }
+  },
+  "homepage": {
+    "group": "Media",
+    "name": "Discover media",
+    "description": "Discover and request films and series.",
+    "icon": "seerr"
+  }
+}

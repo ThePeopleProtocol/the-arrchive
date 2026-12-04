@@ -4,15 +4,15 @@ A native [My Own Suite (MOS)](https://myownsuite.org/) media stack pack, aiming 
 
 ## Project status
 
-Experimental external catalog under `.mos/`. The first package is Prowlarr; its real-container and native MOS installation checks pass on the HP lab. See [the validation record](docs/VALIDATION.md). The complete media pack is not implemented or ready for everyday use.
+Experimental external catalog under `.mos/`, with six independent packages: Jellyfin (Arrchive), Seerr, Sonarr, Radarr, Prowlarr and qBittorrent. All six images build and their initial runtime checks pass on the HP lab; complete-stack installation, integrations and import/playback qualification are in progress. See [the validation record](docs/VALIDATION.md). This is not yet ready for everyday use.
 
-Native shared storage and coordinated installation require MOS platform work. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts.
+Native shared storage is implemented and lab-tested on our private MOS fork. Coordinated installation is being implemented there against these real packages, using `.mos/packs.json`; the public MOS release does not support this setup yet. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts. A MOS PR will follow a working real-stack proof.
 
-For the experimental Prowlarr preview, add `https://github.com/ThePeopleProtocol/the-arrchive/tree/feat/media-catalog` in MOS Apps. This branch is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
+The development catalog is at `https://github.com/ThePeopleProtocol/the-arrchive/tree/feat/media-catalog`. It requires the private MOS 0.25.0 development build and is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
 
 ## Development
 
-Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a current MOS source checkout, then run `npm run check`. This uses MOS's own manifest, external-source, identity and compatibility validators, plus a check for immutable Dockerfile base images. `MOS_PLATFORM_VERSION` defaults to the lab's `0.24.0` and can be overridden.
+Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to the private MOS development checkout, then run `npm run check`. This uses MOS's own manifest, external-source, identity, compatibility and pack validators, plus a check for immutable Dockerfile base images. `MOS_PLATFORM_VERSION` defaults to `0.25.0` and can be overridden.
 
 The upstream MOS checkout in this laptop's `Documents/GitHub` is older than the lab; do not use it as the platform reference without updating it. The lab baseline is MOS source commit `6ca05f64e134c03a17d5702ade18c99adc75c650`.
 

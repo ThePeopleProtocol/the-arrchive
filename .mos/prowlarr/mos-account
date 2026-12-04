@@ -19,7 +19,7 @@ until host=$(request GET /config/host </dev/null 2>/dev/null) && printf '%s' "$h
 done
 body=$(printf '%s\n%s\n' "$host" "$account" | jq -sc '.[0] + {username: .[1].username, password: .[1].password, passwordConfirmation: .[1].password, authenticationMethod: "forms", authenticationRequired: "enabled", analyticsEnabled: false, updateAutomatically: false}')
 printf '%s' "$body" | request PUT /config/host >/dev/null 2>&1 || fail failed 'The application could not set the administrator account.'
-headers=$(printf '%s' "$account" | jq -r '"username=" + (.username | @uri) + "&password=" + (.password | @uri) + "&rememberMe=off"' | curl --silent --max-time 8 -o /dev/null -D - -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$base/login") || fail not-ready 'The application did not answer the sign-in check.'
+headers=$(printf '%s' "$account" | jq -r '"username=" + (.username | @uri) + "&password=" + (.password | @uri) + "&rememberMe=false"' | curl --silent --max-time 8 -o /dev/null -D - -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$base/login") || fail not-ready 'The application did not answer the sign-in check.'
 printf '%s' "$headers" | grep -qi '^Set-Cookie:' || fail failed 'The application did not issue a sign-in cookie.'
 printf '%s' "$headers" | tr -d '\r' | grep -qix 'Location: /' || fail failed 'The application did not accept the new sign-in.'
 printf '{"result":"updated"}\n'
