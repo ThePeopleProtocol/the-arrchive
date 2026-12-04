@@ -1,0 +1,6 @@
+node_modules/
+.lab/
+test-results/
+.env
+*.key
+*.pem

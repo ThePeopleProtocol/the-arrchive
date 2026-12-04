@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+fail() { printf '{"error":"%s","detail":"%s"}\n' "$1" "$2"; exit 1; }
+IFS= read -r account || [[ -n ${account:-} ]] || fail failed 'No account input.'
+printf '%s' "$account" | jq -e '(.username|type=="string" and length>0) and (.password|type=="string" and length>=8)' >/dev/null || fail password-rejected 'Choose a sign-in name and a password of at least eight characters.'
+base=http://127.0.0.1:8080
+request() { curl --silent --fail --max-time 8 -H @<(printf 'Authorization: Bearer qbt_%s\n' "$MOS_API_KEY") "$@"; }
+deadline=$((SECONDS+80))
+until request "$base/api/v2/app/version" >/dev/null 2>&1; do
+  ((SECONDS<deadline)) || fail not-ready 'The download client API is not ready.'
+  sleep 1
+done
+printf '%s' "$account" | jq -c '{web_ui_username:.username,web_ui_password:.password,bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:false,upnp:false,web_ui_upnp:false}' \
+  | jq -sRr '"json="+@uri' | request -X POST -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$base/api/v2/app/setPreferences" >/dev/null || fail failed 'The download client did not save its administrator.'
+headers=$(printf '%s' "$account" | jq -jr '"username="+(.username|@uri)+"&password="+(.password|@uri)' \
+  | curl --silent --fail --max-time 8 -D - -o /dev/null -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$base/api/v2/auth/login") || fail failed 'The download client did not accept the sign-in.'
+printf '%s' "$headers" | grep -qi '^Set-Cookie:' || fail failed 'The download client did not issue a sign-in cookie.'
+printf '{"result":"updated"}\n'

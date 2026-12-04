@@ -1,0 +1,132 @@
+{
+  "manifestVersion": 1,
+  "id": "qbittorrent",
+  "name": "qBittorrent",
+  "version": "0.1.2",
+  "appVersion": "5.3.1",
+  "minimumMosVersion": "0.25.0",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
+  "summary": "qBittorrent for your Arrchive media setup.",
+  "category": "media",
+  "icon": "icon.svg",
+  "catalog": {
+    "description": "Independent qBittorrent package for the Arrchive media stack. Coordinated setup is in development.",
+    "tags": [
+      "arrchive",
+      "media"
+    ],
+    "privacy": {
+      "summary": "Unreviewed community package. Privacy and outbound-traffic assessment are in progress."
+    }
+  },
+  "setup": {
+    "fields": [
+      {
+        "id": "adminName",
+        "type": "text",
+        "label": "Sign-in name",
+        "required": true,
+        "default": "${owner.email}"
+      },
+      {
+        "id": "apiKey",
+        "type": "password",
+        "label": "Internal integration key",
+        "required": true,
+        "secret": true,
+        "redactedLabel": "Generated integration key",
+        "generated": {
+          "kind": "random",
+          "bytes": 21,
+          "encoding": "base64url"
+        }
+      }
+    ]
+  },
+  "account": {
+    "service": "qbittorrent",
+    "command": [
+      "/usr/local/bin/mos-account"
+    ],
+    "username": {
+      "field": "adminName",
+      "pattern": "[^:\\u0000-\\u001f]{3,254}"
+    }
+  },
+  "resources": {
+    "services": {
+      "qbittorrent": {
+        "dockerfile": "Dockerfile",
+        "internalPort": 8080,
+        "env": {
+          "PUID": "1000",
+          "PGID": "61000",
+          "UMASK": "002",
+          "TZ": "Etc/UTC",
+          "MOS_API_KEY": "${secret.apiKey}",
+          "WEBUI_PORT": "8080",
+          "MOS_PUBLIC_HOST": "${app.host}"
+        },
+        "volumes": [
+          "config:/config"
+        ]
+      }
+    }
+  },
+  "routes": [
+    {
+      "host": "arrchive-qbittorrent",
+      "service": "qbittorrent"
+    }
+  ],
+  "health": {
+    "type": "http",
+    "url": "http://qbittorrent:8080/"
+  },
+  "update": {
+    "backupRequired": true,
+    "downtime": "brief",
+    "rollback": "not-guaranteed"
+  },
+  "packageFiles": [
+    "mos-account",
+    "mos-reconcile"
+  ],
+  "exports": {
+    "qbittorrent": {
+      "type": "download-client",
+      "protocol": "qbittorrent-webapi-key-material-v1",
+      "interfaceVersion": 1,
+      "title": "qbittorrent",
+      "url": "http://qbittorrent:8080",
+      "externalUrl": "${app.publicUrl}",
+      "secrets": {
+        "apiKey": {
+          "scope": "provider-instance",
+          "ref": "${secret.apiKey}"
+        }
+      }
+    }
+  },
+  "integrations": {
+    "files": {
+      "title": "Media files",
+      "accepts": [
+        {
+          "type": "shared-storage",
+          "protocol": "arrchive-downloads",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "shared-storage",
+        "service": "qbittorrent",
+        "path": "/data/downloads",
+        "access": "write"
+      }
+    }
+  }
+}

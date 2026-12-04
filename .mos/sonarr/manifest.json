@@ -1,0 +1,160 @@
+{
+  "manifestVersion": 1,
+  "id": "sonarr",
+  "name": "Sonarr",
+  "version": "0.1.1",
+  "appVersion": "4.0.20.3014",
+  "minimumMosVersion": "0.25.0",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
+  "summary": "Sonarr for your Arrchive media setup.",
+  "category": "media",
+  "icon": "icon.svg",
+  "catalog": {
+    "description": "Independent Sonarr package for the Arrchive media stack. Coordinated setup is in development.",
+    "tags": [
+      "arrchive",
+      "media"
+    ],
+    "privacy": {
+      "summary": "Unreviewed community package. Privacy and outbound-traffic assessment are in progress."
+    }
+  },
+  "setup": {
+    "fields": [
+      {
+        "id": "adminName",
+        "type": "text",
+        "label": "Sign-in name",
+        "required": true,
+        "default": "${owner.email}"
+      },
+      {
+        "id": "apiKey",
+        "type": "password",
+        "label": "Internal integration key",
+        "required": true,
+        "secret": true,
+        "redactedLabel": "Generated integration key",
+        "generated": {
+          "kind": "random",
+          "bytes": 16,
+          "encoding": "hex"
+        }
+      }
+    ]
+  },
+  "account": {
+    "service": "sonarr",
+    "command": [
+      "/usr/local/bin/mos-account"
+    ],
+    "username": {
+      "field": "adminName"
+    }
+  },
+  "resources": {
+    "services": {
+      "sonarr": {
+        "dockerfile": "Dockerfile",
+        "internalPort": 8989,
+        "env": {
+          "PUID": "1000",
+          "PGID": "61000",
+          "UMASK": "002",
+          "TZ": "Etc/UTC",
+          "MOS_API_KEY": "${secret.apiKey}",
+          "MOS_ARR_KIND": "sonarr",
+          "MOS_ARR_PORT": "8989",
+          "MOS_ARR_API_VERSION": "3"
+        },
+        "volumes": [
+          "config:/config"
+        ]
+      }
+    }
+  },
+  "routes": [
+    {
+      "host": "arrchive-sonarr",
+      "service": "sonarr"
+    }
+  ],
+  "health": {
+    "type": "http",
+    "url": "http://sonarr:8989/ping"
+  },
+  "update": {
+    "backupRequired": true,
+    "downtime": "brief",
+    "rollback": "not-guaranteed"
+  },
+  "packageFiles": [
+    "mos-account",
+    "mos-reconcile"
+  ],
+  "exports": {
+    "sonarr": {
+      "type": "media-manager",
+      "protocol": "sonarr-api-v3",
+      "interfaceVersion": 1,
+      "title": "sonarr",
+      "url": "http://sonarr:8989",
+      "externalUrl": "${app.publicUrl}",
+      "secrets": {
+        "apiKey": {
+          "scope": "provider-instance",
+          "ref": "${secret.apiKey}"
+        }
+      }
+    }
+  },
+  "integrations": {
+    "files": {
+      "title": "Media files",
+      "accepts": [
+        {
+          "type": "shared-storage",
+          "protocol": "arrchive-workspace",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "shared-storage",
+        "service": "sonarr",
+        "path": "/data",
+        "access": "write"
+      }
+    },
+    "downloader": {
+      "title": "Connect downloader",
+      "accepts": [
+        {
+          "type": "download-client",
+          "protocol": "qbittorrent-webapi-key-material-v1",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_QBT_URL": "${import.downloader.url}",
+          "MOS_QBT_KEY_MATERIAL": "${import.downloader.secrets.apiKey}"
+        }
+      }
+    }
+  },
+  "configTargets": {
+    "automation": {
+      "kind": "service-env",
+      "service": "sonarr",
+      "allowedKeys": [
+        "MOS_QBT_URL",
+        "MOS_QBT_KEY_MATERIAL"
+      ]
+    }
+  }
+}

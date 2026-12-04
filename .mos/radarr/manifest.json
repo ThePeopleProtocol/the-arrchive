@@ -1,0 +1,184 @@
+{
+  "manifestVersion": 1,
+  "id": "radarr",
+  "name": "Radarr",
+  "version": "0.1.1",
+  "appVersion": "7.0.3.10918",
+  "minimumMosVersion": "0.25.0",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
+  "summary": "Radarr for your Arrchive media setup.",
+  "category": "media",
+  "icon": "icon.svg",
+  "catalog": {
+    "description": "Independent Radarr package for the Arrchive media stack. Coordinated setup is in development.",
+    "tags": [
+      "arrchive",
+      "media"
+    ],
+    "privacy": {
+      "summary": "Unreviewed community package. Privacy and outbound-traffic assessment are in progress."
+    }
+  },
+  "setup": {
+    "fields": [
+      {
+        "id": "adminName",
+        "type": "text",
+        "label": "Sign-in name",
+        "required": true,
+        "default": "${owner.email}"
+      },
+      {
+        "id": "apiKey",
+        "type": "password",
+        "label": "Internal integration key",
+        "required": true,
+        "secret": true,
+        "redactedLabel": "Generated integration key",
+        "generated": {
+          "kind": "random",
+          "bytes": 16,
+          "encoding": "hex"
+        }
+      }
+    ]
+  },
+  "account": {
+    "service": "radarr",
+    "command": [
+      "/usr/local/bin/mos-account"
+    ],
+    "username": {
+      "field": "adminName"
+    }
+  },
+  "resources": {
+    "services": {
+      "radarr": {
+        "dockerfile": "Dockerfile",
+        "internalPort": 7878,
+        "env": {
+          "PUID": "1000",
+          "PGID": "61000",
+          "UMASK": "002",
+          "TZ": "Etc/UTC",
+          "MOS_API_KEY": "${secret.apiKey}",
+          "MOS_ARR_KIND": "radarr",
+          "MOS_ARR_PORT": "7878",
+          "MOS_ARR_API_VERSION": "3"
+        },
+        "volumes": [
+          "config:/config"
+        ]
+      }
+    }
+  },
+  "routes": [
+    {
+      "host": "arrchive-radarr",
+      "service": "radarr"
+    }
+  ],
+  "health": {
+    "type": "http",
+    "url": "http://radarr:7878/ping"
+  },
+  "update": {
+    "backupRequired": true,
+    "downtime": "brief",
+    "rollback": "not-guaranteed"
+  },
+  "packageFiles": [
+    "mos-account",
+    "mos-reconcile"
+  ],
+  "exports": {
+    "radarr": {
+      "type": "media-manager",
+      "protocol": "radarr-api-v3",
+      "interfaceVersion": 1,
+      "title": "radarr",
+      "url": "http://radarr:7878",
+      "externalUrl": "${app.publicUrl}",
+      "secrets": {
+        "apiKey": {
+          "scope": "provider-instance",
+          "ref": "${secret.apiKey}"
+        }
+      }
+    },
+    "workspace": {
+      "type": "shared-storage",
+      "interfaceVersion": 1,
+      "protocol": "arrchive-workspace",
+      "title": "Media workspace",
+      "folder": "Media",
+      "subpath": "",
+      "access": "write"
+    },
+    "downloads": {
+      "type": "shared-storage",
+      "interfaceVersion": 1,
+      "protocol": "arrchive-downloads",
+      "title": "Media downloads",
+      "folder": "Media",
+      "subpath": "downloads",
+      "access": "write"
+    },
+    "media": {
+      "type": "shared-storage",
+      "interfaceVersion": 1,
+      "protocol": "arrchive-media",
+      "title": "Media media",
+      "folder": "Media",
+      "subpath": "media",
+      "access": "read"
+    }
+  },
+  "storage": {
+    "required": true,
+    "label": "Media library drive",
+    "description": "Downloads and films share this drive. Media files are kept when apps are removed and are outside configuration backups.",
+    "folders": [
+      {
+        "name": "Media",
+        "service": "radarr",
+        "path": "/data",
+        "access": "write"
+      }
+    ]
+  },
+  "configTargets": {
+    "automation": {
+      "kind": "service-env",
+      "service": "radarr",
+      "allowedKeys": [
+        "MOS_QBT_URL",
+        "MOS_QBT_KEY_MATERIAL"
+      ]
+    }
+  },
+  "integrations": {
+    "downloader": {
+      "title": "Connect downloader",
+      "accepts": [
+        {
+          "type": "download-client",
+          "protocol": "qbittorrent-webapi-key-material-v1",
+          "interfaceVersion": 1
+        }
+      ],
+      "apply": {
+        "kind": "service-env",
+        "target": "automation",
+        "values": {
+          "MOS_QBT_URL": "${import.downloader.url}",
+          "MOS_QBT_KEY_MATERIAL": "${import.downloader.secrets.apiKey}"
+        }
+      }
+    }
+  }
+}
