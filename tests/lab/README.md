@@ -5,13 +5,14 @@ Run these checks only on a Linux Docker lab. They create and remove uniquely nam
 Build the real recipes from the repository root:
 
 ```sh
-for app in radarr sonarr qbittorrent arrchive-jellyfin prowlarr seerr; do
+for app in radarr sonarr qbittorrent prowlarr seerr; do
   docker build -t "arrchive-dev-$app:0.1.0" ".mos/$app"
 done
+docker build -t arrchive-dev-jellyfin:0.1.0 "$MOS_SOURCE_ROOT/apps/jellyfin"
 python3 tests/lab/package_bootstrap.py
 ```
 
-The image tags above are local test names. The recipes pin their upstream images independently; these tags do not establish package versions or published releases.
+The image tags above are local test names. The recipes pin their upstream images independently; these tags do not establish package versions or published releases. Jellyfin is built from the private MOS core package, rather than a second community recipe. Set `MOS_SOURCE_ROOT` to that checkout before building.
 
 Run the API integration check against native MOS adapters:
 

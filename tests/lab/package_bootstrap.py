@@ -18,10 +18,10 @@ def run():
     prefix = "arrchive-bootstrap-" + secrets.token_hex(4)
     containers, volumes = [], []
     try:
-        for app in sys.argv[1:] or ["radarr", "sonarr", "qbittorrent", "prowlarr", "arrchive-jellyfin", "seerr"]:
+        for app in sys.argv[1:] or ["radarr", "sonarr", "qbittorrent", "prowlarr", "jellyfin", "seerr"]:
             name, volume = prefix + "-" + app, prefix + "-" + app + "-config"
             key = base64.urlsafe_b64encode(secrets.token_bytes(21)).decode() if app == "qbittorrent" else secrets.token_hex(16)
-            port = {"radarr": 7878, "sonarr": 8989, "qbittorrent": 8080, "prowlarr": 9696, "arrchive-jellyfin": 8096, "seerr": 5055}[app]
+            port = {"radarr": 7878, "sonarr": 8989, "qbittorrent": 8080, "prowlarr": 9696, "jellyfin": 8096, "arrchive-jellyfin": 8096, "seerr": 5055}[app]
             env = ["--env", "MOS_API_KEY=" + key, "--env", "PUID=1000", "--env", "PGID=61000", "--env", "UMASK=002"]
             if app in ["radarr", "sonarr", "prowlarr"]:
                 env += ["--env", "MOS_ARR_PORT=" + str(port), "--env", "MOS_ARR_API_VERSION=" + ("1" if app == "prowlarr" else "3"), "--env", "MOS_ARR_KIND=" + app]
@@ -32,7 +32,7 @@ def run():
             volumes.append(volume)
             command("docker", "run", "--detach", "--name", name, "--network", "none", *env, "--volume", volume + ":" + target, "arrchive-dev-" + app + ":0.1.0")
             containers.append(name)
-            route = "/api/v1/status" if app == "seerr" else "/health" if app == "arrchive-jellyfin" else "/ping" if app != "qbittorrent" else "/api/v2/app/version"
+            route = "/api/v1/status" if app == "seerr" else "/health" if app in ["jellyfin", "arrchive-jellyfin"] else "/ping" if app != "qbittorrent" else "/api/v2/app/version"
             deadline = time.monotonic() + 180
             while True:
                 if app == "seerr":

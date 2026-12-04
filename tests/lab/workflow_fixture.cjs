@@ -17,7 +17,7 @@ module.exports=async function workflow({apps,root,run,request,until,redactions})
   const address=process.env.FIXTURE_BIND_ADDRESS;
   assert(net.isIPv4(address),'Set FIXTURE_BIND_ADDRESS to the disposable lab private IPv4 address');
   assert(/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address),'The fixture must bind a private address');
-  const player=apps.get('arrchive-jellyfin'),downloader=apps.get('qbittorrent'),manager=apps.get('radarr');
+  const player=[...apps.values()].find(item=>item.role==='player'),downloader=apps.get('qbittorrent'),manager=apps.get('radarr');
   const name='Big.Buck.Bunny.2008.1080p.WEB-DL.AAC2.0.H.264-ARRCHIVETEST.mp4';
   const file=path.join(root,name),inside='/cache/arrchive-generated-test.mp4';
   // Generated test bars carry a real metadata title solely to exercise matching and import.
@@ -81,7 +81,9 @@ module.exports=async function workflow({apps,root,run,request,until,redactions})
     const key=(await run('docker',['exec',player.container,'cat','/config/mos-api-key'])).stdout.trim();redactions.push(key);
     const playerBase=`http://${player.ip}:8096`,headers={Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-workflow", Version="1", Token="${key}"`};
     const refreshed=await fetch(playerBase+'/Library/Refresh',{method:'POST',headers});assert(refreshed.ok,'Jellyfin library refresh returned '+refreshed.status);
-    const item=await until('Jellyfin indexes imported movie',async()=>{const response=await fetch(playerBase+'/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,MediaSources',{headers});assert(response.ok);const data=await response.json();const found=data.Items.find(row=>row.Path===mediaFile.path);assert(found);return found;},180000);
+    const readerRoot=Object.values(player.manifest.integrations).find(slot=>slot.apply.kind==='shared-storage').apply.path;
+    const playerPath=path.posix.join(readerRoot,path.posix.relative('/data/media',mediaFile.path));
+    const item=await until('Jellyfin indexes imported movie',async()=>{const response=await fetch(playerBase+'/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,MediaSources',{headers});assert(response.ok);const data=await response.json();const found=data.Items.find(row=>row.Path===playerPath);assert(found);return found;},180000);
     const stream=await fetch(playerBase+`/Videos/${item.Id}/stream?static=true`,{headers:{...headers,Range:'bytes=0-65535'},signal:AbortSignal.timeout(30000)});
     assert.equal(stream.status,206);assert.equal((await stream.arrayBuffer()).byteLength,65536);
     console.log('WORKFLOW_PLAYBACK_STREAM_VERIFIED');

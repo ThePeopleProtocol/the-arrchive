@@ -73,7 +73,7 @@ async function main(){
   agent=new SystemAppAdapter({appPackageRoot:instances,execute,executeCapture,storage,runtimeDir:root,sharedMountRoot:path.join(root,'shared-mounts'),routesPath:path.join(root,'routes.caddy')});
   const pack=JSON.parse(fs.readFileSync(path.join(source,'.mos/packs.json'))).packs[0];
   for(const entry of pack.applications){
-    const dir=path.join(source,'.mos',entry.package),manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
+    const dir=entry.catalog==='mos'?path.join(mos,'apps',entry.package):path.join(source,'.mos',entry.package),manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
     const instanceId=crypto.randomUUID(),snapshot=path.join(instances,instanceId,'installed');fs.mkdirSync(snapshot,{recursive:true});
     for(const file of collectPackageFiles(dir,{manifest})){const target=path.join(snapshot,file.relativePath);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(file.absolutePath,target);}
     const serviceId=Object.keys(manifest.resources.services)[0];
@@ -109,7 +109,7 @@ async function main(){
     const provider=byRole(connection.provider),consumer=byRole(connection.consumer);
     if(consumer.manifest.integrations[connection.slot].apply.kind==='service-env')await agent.connectPackageNetwork({holderPackageId:provider.identity.packageId,holderServices:[provider.serviceId],holderServiceCount:1,joinerPackageId:consumer.identity.packageId,joinerServices:[consumer.serviceId],joinerServiceCount:1});
   }
-  for(const app of apps.values())await until(app.id+' readiness',()=>request(app.id,app.id==='seerr'?'/api/v1/status':app.id==='arrchive-jellyfin'?'/System/Info/Public':app.id==='qbittorrent'?'/api/v2/app/version':'/ping'));
+  for(const app of apps.values())await until(app.id+' readiness',()=>request(app.id,app.id==='seerr'?'/api/v1/status':app.role==='player'?'/System/Info/Public':app.id==='qbittorrent'?'/api/v2/app/version':'/ping'));
   const password=crypto.randomBytes(24).toString('base64url');
   redactions.push(password);
   for(const app of apps.values())await claim(app,password);
@@ -131,9 +131,10 @@ async function main(){
   const workflowChecks=process.env.ARRCHIVE_WORKFLOW==='1'?await require('./workflow_fixture.cjs')({apps,root,run,request,until,redactions}):[];
   const app=apps.get('radarr');
   await run('docker',['exec','--user','1000:61000',app.container,'/bin/sh','-c','printf test > /data/downloads/torrents/movies/visibility.txt && ln /data/downloads/torrents/movies/visibility.txt /data/media/movies/visibility.txt']);
-  const reader=apps.get('arrchive-jellyfin');
-  assert.equal((await run('docker',['exec',reader.container,'cat','/data/media/movies/visibility.txt'])).stdout,'test');
-  await assert.rejects(run('docker',['exec',reader.container,'/bin/sh','-c','printf forbidden > /data/media/movies/forbidden.txt']));
+  const reader=[...apps.values()].find(item=>item.role==='player');
+  const readerRoot=Object.values(reader.manifest.integrations).find(slot=>slot.apply.kind==='shared-storage').apply.path;
+  assert.equal((await run('docker',['exec',reader.container,'cat',readerRoot+'/movies/visibility.txt'])).stdout,'test');
+  await assert.rejects(run('docker',['exec',reader.container,'/bin/sh','-c','printf forbidden > '+readerRoot+'/movies/forbidden.txt']));
   await pause(17000);
   for(const id of ['radarr','sonarr'])assert.equal((await request(id,'/api/v3/downloadclient')).filter(item=>item.name==='Arrchive qBittorrent').length,1);
   assert.equal((await request('prowlarr','/api/v1/applications')).filter(item=>item.name.startsWith('Arrchive ')).length,2);

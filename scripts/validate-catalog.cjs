@@ -44,7 +44,8 @@ for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true
 if (fs.existsSync(path.join(root,'.mos/packs.json'))) {
   try {
     const {readPackCatalog} = require(path.join(contracts,'app-pack-manifest.cjs'));
-    const catalog=readPackCatalog(path.join(root,'.mos'),packages,platformVersion);
+    const {createCorePackResolver}=require(path.join(contracts,'app-pack-core-candidates.cjs'));
+    const catalog=readPackCatalog(path.join(root,'.mos'),packages,platformVersion,createCorePackResolver({appsDir:path.join(mosRoot,'apps'),officialPackageIds,platformVersion}));
     for (const error of catalog.packErrors) {failures++;console.error(`pack ${error.id || 'catalog'}: ${error.message}`);}
     for (const pack of catalog.packs) console.log(`${pack.id}: valid coordinated pack (${pack.applications.length} apps, ${pack.connections.length} declared connections)`);
   } catch(error) {failures++;console.error(`Pack validation needs the private MOS app-pack implementation: ${error.message}`);}

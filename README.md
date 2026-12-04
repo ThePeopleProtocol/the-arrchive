@@ -4,7 +4,7 @@ A native [My Own Suite (MOS)](https://myownsuite.org/) media stack pack, aiming 
 
 ## Project status
 
-Experimental external catalog under `.mos/`, with six independent packages: Jellyfin (Arrchive), Seerr, Sonarr, Radarr, Prowlarr and qBittorrent. All six images build and pass actual account and API integration checks on the HP lab. A generated-video fixture has passed download, automatic hardlink import and Jellyfin byte-range streaming. Native owner installation and complete product qualification remain in progress. See [the validation record](docs/VALIDATION.md). This is not yet ready for everyday use.
+Experimental six-app composition: MOS core Jellyfin plus community Seerr, Sonarr, Radarr, Prowlarr and qBittorrent packages under `.mos/`. All six pass actual account and API integration checks on the HP lab. The generated-video workflow also passes with core Jellyfin: search, download, automatic hardlink import and streaming. Core Jellyfin separately passes native installation, browser playback and password-reset checks. Complete product qualification remains in progress. See [the validation record](docs/VALIDATION.md). This is not yet ready for everyday use.
 
 Native shared storage is implemented and lab-tested on our private MOS fork. A coordinated installation prototype is deployed there against these real packages, using `.mos/packs.json`; its owner flow is not yet qualified. The public MOS release does not support this setup yet. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts. A MOS PR will follow a working real-stack proof.
 
@@ -50,7 +50,7 @@ The MOS pack coordinates installation and maintenance. It does not need another 
 
 Seerr and Jellyfin are the two everyday entry points. Prowlarr is the search-source hub. Shared storage is the file hub; it is not an extra app. Radarr currently publishes the workspace capability, but MOS preserves that resource and its grants independently of Radarr's installation lifetime. Radarr does not orchestrate the other apps.
 
-The preferred long-term player is MOS's existing Jellyfin package. The experimental community variant supplies the media-server export and read-only shared-library integration that the core package currently lacks. Reusing the core package requires compatible additions there and explicit support for referring to a core-catalog app from an external pack. That work must preserve existing Jellyfin accounts, libraries and viewing history, and must not silently replace an installed package or copy an official trust claim. The duplicate recipe can be retired after that path is tested.
+The pack references MOS's core Jellyfin package directly. The private fork adds the media-server export and optional read-only shared-library connection, and resolves `catalog: "mos"` references from its own core package source. Tests preserve existing Jellyfin accounts, library identities, original paths, preferences and viewing history. The old experimental community Jellyfin recipe is retained temporarily while the native pack transition is qualified; it is no longer selected by the pack. Its separate installation is never silently replaced or deleted.
 
 ## First implementation milestone
 
