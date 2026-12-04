@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 027
 [[ ${MOS_API_KEY:-} =~ ^[A-Za-z0-9_-]{28}$ ]] || { echo 'The internal integration key is missing.' >&2; exit 1; }
+[[ ${MOS_PUBLIC_HOST:-localhost} =~ ^[A-Za-z0-9.-]+$ ]] || { echo 'The app address is not valid.' >&2; exit 1; }
 mkdir -p /config/qBittorrent
 file=/config/qBittorrent/qBittorrent.conf
 if [[ ! -f $file ]]; then
@@ -24,7 +25,7 @@ AuthSubnetWhitelistEnabled=false
 CSRFProtection=true
 ClickjackingProtection=true
 HostHeaderValidation=true
-ServerDomains=qbittorrent;localhost;127.0.0.1
+ServerDomains=qbittorrent;localhost;127.0.0.1;${MOS_PUBLIC_HOST:-localhost}
 EOF
   )
 fi

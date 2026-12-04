@@ -4,13 +4,14 @@ api=http://127.0.0.1:9696/api/v1
 request() { curl --silent --fail --max-time 12 -X "$1" -H 'Content-Type: application/json' -H @<(printf 'X-Api-Key: %s\n' "$MOS_API_KEY") --data-binary @- "$api$2"; }
 reconcile() {
   request GET /system/status </dev/null >/dev/null 2>&1 || return 1
-  local apps schema kind prefix url key implementation current desired
+  local apps schema kind prefix url key implementation current desired fingerprint
   for kind in sonarr radarr; do
     prefix=MOS_${kind^^}
     url=${!prefix:-}
     local urlName=${prefix}_URL keyName=${prefix}_API_KEY
     url=${!urlName:-}; key=${!keyName:-}
     [[ -n $url && -n $key ]] || continue
+    fingerprint=$(printf '%s\n%s\n' "$url" "$key" | sha256sum | cut -d' ' -f1)
     implementation=${kind^}
     apps=$(request GET /applications </dev/null) || return 1
     current=$(printf '%s' "$apps"|jq -c --arg name "Arrchive $implementation" '[.[]|select(.name==$name)][0] // null') || return 1
@@ -25,9 +26,10 @@ reconcile() {
     printf '%s' "$desired" | request POST /applications/test >/dev/null || return 1
     if [[ $current == null ]]; then
       printf '%s' "$desired" | jq 'del(.id)' | request POST /applications >/dev/null || return 1
-    elif [[ $(printf '%s' "$current"|jq -cS '[.syncLevel,.fields]') != $(printf '%s' "$desired"|jq -cS '[.syncLevel,.fields]') ]]; then
+    elif [[ $(cat "/config/arrchive-$kind-fingerprint" 2>/dev/null) != "$fingerprint" || $(printf '%s' "$current"|jq -cS '[.syncLevel,(.fields|map(select(.name!="apiKey"))|map([.name,.value]))]') != $(printf '%s' "$desired"|jq -cS '[.syncLevel,(.fields|map(select(.name!="apiKey"))|map([.name,.value]))]') ]]; then
       printf '%s' "$desired" | request PUT "/applications/$(printf '%s' "$current"|jq -r .id)" >/dev/null || return 1
     fi
+    printf '%s' "$fingerprint" > "/config/arrchive-$kind-fingerprint"
   done
 }
 while true; do

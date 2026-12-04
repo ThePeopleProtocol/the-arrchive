@@ -6,6 +6,7 @@
       "name": "The Arrchive",
       "summary": "Discover, request and watch your own media, with the supporting apps connected for you.",
       "minimumMosVersion": "0.25.0",
+      "setupNotice": "No indexers, memberships or media are bundled. Your library can be prepared before you add authorised download sources. The initial quality default is 1080p with automatic upgrades off.",
       "choices": [
         {
           "id": "downloads",
@@ -37,7 +38,7 @@
         {"provider": "sonarr", "capability": "sonarr", "consumer": "discovery", "slot": "sonarr"},
         {"provider": "radarr", "capability": "radarr", "consumer": "discovery", "slot": "radarr"}
       ],
-      "readyNotice": "Your apps are connected. Add your own authorised search sources in Prowlarr to enable downloads. No indexers, provider accounts or content are bundled."
+      "readyNotice": "Your library apps are connected. Downloads need a configured download client and your own authorised search sources in Prowlarr. No indexers, provider accounts or content are bundled."
     }
   ]
 }

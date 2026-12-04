@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "qbittorrent",
   "name": "qBittorrent",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "appVersion": "5.3.1",
   "minimumMosVersion": "0.25.0",
   "architectures": [
@@ -67,7 +67,8 @@
           "UMASK": "002",
           "TZ": "Etc/UTC",
           "MOS_API_KEY": "${secret.apiKey}",
-          "WEBUI_PORT": "8080"
+          "WEBUI_PORT": "8080",
+          "MOS_PUBLIC_HOST": "${app.host}"
         },
         "volumes": [
           "config:/config"

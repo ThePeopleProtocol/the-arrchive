@@ -37,9 +37,10 @@ reconcile() {
     return 0
   fi
   [[ $MOS_QBT_URL =~ ^http://([a-z0-9-]+):([0-9]+)$ ]] || return 1
-  local host=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]} category=movies clients existing desired schema
+  local host=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]} category=movies clients existing desired schema fingerprint
   [[ $MOS_ARR_KIND == sonarr ]] && category=tv
   clients=$(request GET /downloadclient </dev/null) || return 1
+  fingerprint=$(printf '%s\n%s\n' "$MOS_QBT_URL" "$MOS_QBT_KEY_MATERIAL" | sha256sum | cut -d' ' -f1)
   existing=$(printf '%s' "$clients" | jq -c '[.[]|select(.name=="Arrchive qBittorrent")][0] // null') || return 1
   if [[ $existing == null ]]; then
     schema=$(request GET /downloadclient/schema </dev/null | jq -ec '[.[]|select(.implementation=="QBittorrent")][0] // empty') || return 1
@@ -54,9 +55,10 @@ reconcile() {
   printf '%s' "$desired" | request POST /downloadclient/test >/dev/null || return 1
   if [[ $existing == null ]]; then
     printf '%s' "$desired" | jq 'del(.id)' | request POST /downloadclient >/dev/null || return 1
-  elif [[ $(printf '%s' "$existing" | jq -cS '[.enable,.fields|.]') != $(printf '%s' "$desired" | jq -cS '[.enable,.fields|.]') ]]; then
+  elif [[ $(cat /config/arrchive-qbt-fingerprint 2>/dev/null) != "$fingerprint" || $(printf '%s' "$existing" | jq -cS '[.enable, (.fields|map(select(.name!="apiKey" and .name!="password"))|map([.name,.value]))]') != $(printf '%s' "$desired" | jq -cS '[.enable, (.fields|map(select(.name!="apiKey" and .name!="password"))|map([.name,.value]))]') ]]; then
     printf '%s' "$desired" | request PUT "/downloadclient/$(printf '%s' "$existing"|jq -r .id)" >/dev/null || return 1
   fi
+  printf '%s' "$fingerprint" > /config/arrchive-qbt-fingerprint
   status configuration-required 'Your media library and downloader are connected. Add your own authorised search sources in Prowlarr when ready.'
 }
 while true; do

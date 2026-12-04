@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "seerr",
   "name": "Seerr",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "appVersion": "3.5.2",
   "minimumMosVersion": "0.25.0",
   "architectures": [
@@ -88,7 +88,9 @@
     "rollback": "not-guaranteed"
   },
   "packageFiles": [
-    "mos-account"
+    "mos-account",
+    "mos-api.cjs",
+    "entrypoint.cjs"
   ],
   "configTargets": {
     "automation": {

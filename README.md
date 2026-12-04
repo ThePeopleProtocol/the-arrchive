@@ -4,11 +4,11 @@ A native [My Own Suite (MOS)](https://myownsuite.org/) media stack pack, aiming 
 
 ## Project status
 
-Experimental external catalog under `.mos/`, with six independent packages: Jellyfin (Arrchive), Seerr, Sonarr, Radarr, Prowlarr and qBittorrent. All six images build and their initial runtime checks pass on the HP lab; complete-stack installation, integrations and import/playback qualification are in progress. See [the validation record](docs/VALIDATION.md). This is not yet ready for everyday use.
+Experimental external catalog under `.mos/`, with six independent packages: Jellyfin (Arrchive), Seerr, Sonarr, Radarr, Prowlarr and qBittorrent. All six images build and pass actual account and API integration checks on the HP lab. A generated-video fixture has passed download, automatic hardlink import and Jellyfin byte-range streaming. Native owner installation and complete product qualification remain in progress. See [the validation record](docs/VALIDATION.md). This is not yet ready for everyday use.
 
-Native shared storage is implemented and lab-tested on our private MOS fork. Coordinated installation is being implemented there against these real packages, using `.mos/packs.json`; the public MOS release does not support this setup yet. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts. A MOS PR will follow a working real-stack proof.
+Native shared storage is implemented and lab-tested on our private MOS fork. A coordinated installation prototype is deployed there against these real packages, using `.mos/packs.json`; its owner flow is not yet qualified. The public MOS release does not support this setup yet. See [the findings and required contracts](docs/MOS-CONTRACTS.md). We will not substitute host mounts, a Docker socket, a monolithic bundle or a second installer for those contracts. A MOS PR will follow a working real-stack proof.
 
-The development catalog is at `https://github.com/ThePeopleProtocol/the-arrchive/tree/feat/media-catalog`. It requires the private MOS 0.25.0 development build and is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
+The development branch is `feat/media-catalog`. The latest six-app work is local pending approval to publish that catalog branch; the public branch still contains the earlier Prowlarr milestone. This setup requires the private MOS 0.25.0 development build and is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
 
 ## Development
 

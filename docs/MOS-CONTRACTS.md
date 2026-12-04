@@ -2,6 +2,14 @@
 
 Baseline inspected on 2026-12-04: installed MOS 0.24.0, source commit `6ca05f64e134c03a17d5702ade18c99adc75c650`. These are findings against that source, not assumptions about all future MOS releases.
 
+## Private prototype status
+
+The private MOS fork now implements shared-storage grants, measured storage suitability, and coordinated pack setup. The modified platform is deployed on the disposable HP lab as a private 0.25.0 development build. Its package catalog contract accepts this repository's six independent applications and ten declared connections. These capabilities are not available in released MOS 0.24.0.
+
+The storage foundation has passed real NTFS grants, revocation, independent updates, provider removal, reboot, drive reattachment, and native configuration backup/restore drills. All six real applications have also passed account and API integration checks using native storage/network adapters. See [the validation record](VALIDATION.md) for precise scope; native owner installation, complete-stack recovery and finished media preferences remain unqualified. The upstream PR is deferred until the real use case is sufficiently tested.
+
+The following blocker analysis describes the original released-platform gaps and the boundaries the prototype must preserve.
+
 ## Supported external catalog
 
 The [package documentation](https://myownsuite.org/docs/reference/app-packages/) defines `.mos/<package-id>/manifest.json` for a multi-app public repository. No custom registry, official catalog signature or trust claim belongs in this repository. MOS resolves a source to a commit, validates it and installs an independent snapshot. External packages remain unverified. Our first package reuses MOS's generated secrets, account command, named configuration volume, health probe and native lifecycle.
@@ -32,7 +40,7 @@ A native solution needs coordinated choices, conditional dependencies, readiness
 
 ## Implementation assessment for an upstream MOS PR
 
-This is a medium-sized platform feature. The mount mechanism exists; ownership, authorization and lifecycle make up most of the new work. A preliminary estimate is roughly 20–30 affected files including tests and documentation, subject to the upstream design review. No upstream implementation or upstream PR has been made yet.
+The mount mechanism already existed; ownership, authorization and lifecycle make up most of the platform work. A private implementation now exists, but no upstream implementation PR has been published. Its final review scope should follow the actual integration evidence rather than the original preliminary file-count estimate.
 
 A focused first PR should add shared MOS-managed storage and explicit service grants, reusing the existing connection UI and relationship machinery where suitable. Storage-only connections must not automatically join Docker networks. It should leave the existing private `storage.folders` behavior unchanged and avoid ARR-specific branches in MOS core.
 
@@ -51,7 +59,11 @@ A second focused change should address filesystem suitability for persistent sha
 
 For ARR, importing services need source and destination beneath one common filesystem mount; separate bind mounts can defeat hardlinks even on one underlying filesystem, as described by [Linux's link(2) contract](https://man7.org/linux/man-pages/man2/link.2.html). Mount geometry, access boundaries and actual hardlink/rename tests therefore belong in the acceptance criteria. One common workspace grant to an importing service must not be presented as access restricted to one child folder if the service can reach its siblings. The downloader can receive only the downloads subtree, while the media server can receive the media subtree read-only.
 
-Coordinated pack installation is a separate feature and should not be bundled into the shared-storage PR. Shared storage can be reviewed and proven with small test packages first; the one-install ARR experience still needs the coordinated setup work afterwards.
+Coordinated pack installation is a separate platform concern from shared storage. Both are being prototyped privately against the real stack before proposing upstream review; fixture packages alone do not satisfy the Arrchive acceptance criteria. The eventual PR split should preserve clear storage and orchestration boundaries.
+
+## Remaining gap: administration route exposure
+
+The inspected native route contract declares public HTTPS entry points with a host, service and web/API kind; it has no per-app LAN-only scope. The current pack therefore inherits suite exposure for each app's administration address and states that explicitly during review. Application sign-ins remain required, and no application host ports or router mappings are opened by the recipes, but that does not establish the requested default of keeping administration interfaces off external access. A supported route-access mechanism or another reviewed native product design is needed before claiming that requirement is met. Custom Caddy fragments are not an acceptable package workaround.
 
 ## Decisions
 
