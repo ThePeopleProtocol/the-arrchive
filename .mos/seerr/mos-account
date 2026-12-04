@@ -21,7 +21,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   if(configured?.serverId && publicServer.Id!==configured.serverId) await request(local,'/settings/main',{data:{mediaServerType:4}});
   await request(local,'/auth/jellyfin',{key:null,data:{username:account.username,password:account.password,email:account.email || account.username,serverType:2,...(first ? {hostname:media.hostname,port:Number(media.port||8096),useSsl:media.protocol==='https:',urlBase:media.pathname.replace(/\/$/,''),} : {})}});
   account=null;
-  if(process.env.MOS_JELLYFIN_EXTERNAL_URL) await request(local,'/settings/jellyfin',{data:{externalHostname:process.env.MOS_JELLYFIN_EXTERNAL_URL}});
+  await request(local,'/settings/jellyfin',{data:{ip:media.hostname,port:Number(media.port||8096),useSsl:media.protocol==='https:',urlBase:media.pathname.replace(/\/$/,''),...(process.env.MOS_JELLYFIN_EXTERNAL_URL?{externalHostname:process.env.MOS_JELLYFIN_EXTERNAL_URL}:{})}});
   const libraries=await request(local,'/settings/jellyfin/library/sync',{data:{}});
   for(const library of libraries.filter(item=>['Movies','Series'].includes(item.name))) await put('/settings/jellyfin/library/'+encodeURIComponent(library.id),{enabled:true});
   await configureManager('radarr');
