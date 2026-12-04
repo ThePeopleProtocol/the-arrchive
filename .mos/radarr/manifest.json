@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "radarr",
   "name": "Radarr",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "appVersion": "7.0.3.10918",
   "minimumMosVersion": "0.25.0",
   "architectures": [
@@ -132,7 +132,16 @@
       "type": "shared-storage",
       "interfaceVersion": 1,
       "protocol": "arrchive-media",
-      "title": "Media media",
+      "title": "Media library",
+      "folder": "Media",
+      "subpath": "media",
+      "access": "read"
+    },
+    "library": {
+      "type": "shared-storage",
+      "interfaceVersion": 1,
+      "protocol": "media-library-files-v1",
+      "title": "Media library",
       "folder": "Media",
       "subpath": "media",
       "access": "read"
