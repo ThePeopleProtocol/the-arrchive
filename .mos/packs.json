@@ -9,23 +9,6 @@
       "setupNotice": "No sources, memberships or media are bundled. Quality presets affect new requests; existing titles keep their assigned profiles. New managed profiles have automatic upgrades off. Advanced language, HDR and 4K preferences are not configured by these presets.",
       "choices": [
         {
-          "id": "downloads",
-          "label": "Download method",
-          "default": "bittorrent",
-          "options": [
-            {
-              "value": "bittorrent",
-              "label": "BitTorrent",
-              "description": "Install qBittorrent. You supply your own authorised search sources; none are included."
-            },
-            {
-              "value": "later",
-              "label": "Configure later",
-              "description": "Prepare your library and media apps without a download client. You can add BitTorrent later."
-            }
-          ]
-        },
-        {
           "id": "mediaPreset",
           "label": "Quality for new requests",
           "default": "balanced",
@@ -60,11 +43,7 @@
         },
         {
           "id": "downloader",
-          "package": "qbittorrent",
-          "when": {
-            "choice": "downloads",
-            "equals": "bittorrent"
-          }
+          "package": "qbittorrent"
         },
         {
           "id": "player",
