@@ -1,5 +1,11 @@
 # Validation record
 
+## Owner walkthrough refinements
+
+Following the owner's 2026-12-05 walkthrough, qBittorrent is mandatory in this pack and the download-method choice is removed. The private MOS interface lists the pack within its external source, uses the existing app-card and detail-drawer layout, and keeps settings and password input together while preparing the access review in place. The quality control uses MOS's shared `Dropdown`, which currently wraps a native select pending the platform's final design-system specification.
+
+`pack_setup_ui.cjs` passed against the deployed lab interface: source placement, existing setup, shared dropdown, removed download choice, invalidation of consent after a choice changes, and mobile overflow checks. A browser-only simulated fresh-account response passed the same-form password check; installation requests were blocked and no app configuration was changed. This does not establish a fresh installation of the revised form. The existing six lab apps were preserved. Canonical platform validation remains at 1,715 passing tests, zero failures, nine Windows skips and the two known unsigned-catalog gates. Shared storage and coordinated installation remain separate provisional proposals; no public MOS PR was opened.
+
 ## Native request-quality choices
 
 On 2026-12-05, the native pack passed browser-led changes through **Storage saver (720p)**, **Blu-ray (1080p)** and **Balanced (1080p)**. Each review reused all six installed app identities and requested no app password. Mobile reviews had no horizontal overflow. Independent application-API checks confirmed the corresponding default profile in both Seerr manager connections, valid allowed qualities in all three managed profiles, unchanged existing profile definitions, and an unchanged profile assignment on a tracked metadata-only movie. The fixture request, movie and media record were removed afterward; the lab was left on Balanced.
