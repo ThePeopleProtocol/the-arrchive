@@ -1,16 +1,48 @@
 # Validation record
 
-## Full-stack work in progress
-
 ## Core Jellyfin reuse
 
 The current pack references `catalog: "mos", package: "jellyfin"`. The private MOS fork resolves that package from its own core source, never from bytes supplied by this catalog. Its Jellyfin 0.1.6 candidate retains the original private folders and configuration volumes and adds an optional read-only shared-library interface. An isolated real-image test preserved library IDs, private paths, user preferences and an actual watched-state marker after the shared paths were attached. Repeated setup created no duplicate libraries; writes to shared media were denied and credentials were absent from the log.
 
-The canonical native browser run `20261204-184600-owner-app-jellyfin-password-jellyfin-net` passed sign-in, library discovery, generated-film playback, password replacement with old-password rejection, and the outbound check. Its capture found only the already-declared Jellyfin, TheMovieDb, OMDb and Google receivers for Jellyfin. The generated-media six-service workflow also passed all seventeen checks using this core recipe. The native pack's transition from its earlier experimental player is being qualified separately; these results do not yet establish that transition or complete-stack recovery.
+The canonical native browser run `20261204-184600-owner-app-jellyfin-password-jellyfin-net` passed sign-in, library discovery, generated-film playback, password replacement with old-password rejection, and the outbound check. Its capture found only the already-declared Jellyfin, TheMovieDb, OMDb and Google receivers for Jellyfin. The generated-media six-service workflow also passed all seventeen checks using this core recipe.
+
+The native pack subsequently completed all twenty setup steps while transitioning from its experimental player to the already-installed core Jellyfin. Seerr 0.1.2 reauthorized against the core server through its supported API. Before/after inspection confirmed that the existing owner ID, library IDs, private media paths, film ID and watched-state fields were unchanged; shared movie and television paths were added to the existing libraries. The owner pack dialog passed desktop and mobile checks without page errors or horizontal overflow. This qualifies the native transition, not a fresh browser-led pack installation or complete-stack recovery. The legacy player recipe was then retired, and the disposable lab's duplicate installation was explicitly uninstalled through the owner API.
+
+## Native full workflow
+
+`tests/lab/native_workflow.cjs` exercised the actual six installed packages, verifying their running digests against their native installed snapshots. A temporary Prowlarr source served generated test video. A Seerr request triggered source synchronization and automatic release selection, qBittorrent downloaded the file, Radarr imported it as a hardlink, and core Jellyfin indexed it and served a byte range. Chrome then signed in through the real Jellyfin hostname and played that imported movie beyond two seconds. Tracked request, media record, movie, torrent, temporary source and cache-file cleanup used the applications' supported APIs and removed only the generated fixture. No configuration volumes, app accounts, networks or storage grants were replaced by this check.
+
+This establishes movie request-to-browser-playback on the native pack. The browser-led installation and television checks below complement it; complete-stack recovery is qualified separately.
+
+## Browser-led installation and television
+
+After creating and validating a native backup, all six lab stack apps were removed through MOS. The browser then installed five fresh apps with **Configure later**, including a fresh core Jellyfin account. Closing the setup dialog and reloading the page did not interrupt the job. The completed pack was changed to **BitTorrent** through its normal choice form: five existing instance IDs were preserved and qBittorrent was installed and claimed. Both jobs succeeded without a configured search source.
+
+A generated television fixture subsequently passed Seerr season request, Prowlarr synchronization, automatic release selection, qBittorrent download, Sonarr hardlink import, Jellyfin indexing and Chrome playback beyond two seconds. Sonarr correctly rejected the initial 114 MB fixture under its unchanged size policy; a longer generated video passed. Cleanup exposed Jellyfin retaining stale metadata after the files were removed. The harness now removes its tracked empty-series metadata through Jellyfin's supported item-deletion API, followed by Seerr's media-deletion API, and refuses to replace matching pre-existing player content. Its revised complete run, including automatic cleanup, passed after native recovery.
+
+The generated browser-install password was absent from all six app environments, logs, configuration volumes, native installed snapshots and Suite Manager state scanned by `native_credentials.py` (1,004 files). The six logs also contained none of the collected machine integration keys. This bounded scan does not establish that unrelated apps, media folders or encrypted backups contain no secrets.
+
+The group view was tested with an actually stopped Prowlarr container and an unavailable native app agent. Desktop and mobile views correctly withheld the ready message and showed stopped or unknown runtime status, then recovered after the native app restart or agent start. No page errors or horizontal overflow occurred. These runtime checks establish container availability, not download-source readiness or every API relationship's health.
+
+## Native full-suite recovery qualification
+
+Restore point `e575135c-695c-4590-8787-373bd07545fc` was created and passed native integrity validation. Seerr was then uninstalled, including its configuration volume and snapshot, and the original generated Jellyfin film was deliberately marked unwatched. Restore recovered all six package digests and machine keys and recovered the original Jellyfin owner and watched-state fields. MOS matched all 31 app identities and 47 managed volumes and reported no verification warnings.
+
+Independent inspection nevertheless found Sonarr missing its downloader network membership. This prevented treating the first reported restore success as complete-stack recovery. The private MOS fix reconnects active approved network pairs after all runtimes exist and fails recovery if that final reconnection cannot complete.
+
+Second restore job `79a4733e-7065-4674-95b4-e14fbf60940e` passed with 31 apps and 47 managed volumes matched, no warnings and no interrupted-restore record. All six package digests, machine-key hashes and actual network memberships matched the original fingerprints exactly. The original Jellyfin owner, library identities, private/shared paths and watched-state fields also matched. New television and movie requests then passed the full automatic download, hardlink import, library indexing and browser-playback workflows on the restored apps. Both revised fixture runs exited successfully after removing their tracked files, sources, torrents, requests and metadata.
+
+This establishes same-server configuration recovery with the media drive still present. It does not establish bare-metal replacement, recovery of media files outside MOS backups, or every optional application combination. The latest canonical Windows run has 1,713 passing tests, zero failures and nine platform skips; ten workspace gates pass and two fail because the modified core catalog still needs its publisher signature. The Linux progress-file tests separately pass all eleven checks without skips.
+
+## Native progress visibility
+
+The real recovery drill found that the backup agent's restrictive umask made its public progress file unreadable by Caddy: the endpoint returned HTTP 204 even while the job was active. The native writer now explicitly sets the intended public-file permissions before atomic publication. On the HP lab the file is mode 0644, Caddy can read it, and the endpoint returns HTTP 200 JSON containing only the existing public-field allowlist. Chrome also displayed live progress without page errors while Suite Manager was deliberately stopped during a native backup; Suite Manager was restarted immediately afterward.
+
+That final backup completed as restore point `56b8633f-6def-4e6a-bf4d-f72e10302f5b`. All six restored apps returned to running state, and the desktop/mobile group view returned to ready without page errors or horizontal overflow. Temporary generated movie and television fixtures were removed; the original watched E2E film remains for the preservation proof.
 
 ## Earlier six-community-package prototype
 
-The catalog now contains Sonarr 4.0.20.3014, Radarr 7.0.3.10918, qBittorrent 5.3.1, Seerr 3.5.2, a separately identified Arrchive Jellyfin package, and Prowlarr. Every primary image is pinned to a digest resolved on 2026-12-04. Manifests pass the private MOS fork's structural, semantic and constrained-external-source validators.
+At that stage the catalog contained Sonarr 4.0.20.3014, Radarr 7.0.3.10918, qBittorrent 5.3.1, Seerr 3.5.2, a separately identified Arrchive Jellyfin package, and Prowlarr. Every primary image was pinned to a digest resolved on 2026-12-04. Manifests passed the private MOS fork's structural, semantic and constrained-external-source validators.
 
 All six images built on the HP lab. `tests/lab/package_bootstrap.py` exercised actual isolated containers without published ports or media mounts. Sonarr, Radarr, qBittorrent, Prowlarr and the Jellyfin variant passed fresh readiness, administrator provisioning, repeated account provisioning and checks for generated credentials in logs. Seerr passed readiness and correctly refused account completion before its actual media-server connection existed. That refusal does not establish a working Seerr/Jellyfin integration.
 

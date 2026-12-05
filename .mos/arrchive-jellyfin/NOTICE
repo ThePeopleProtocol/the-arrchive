@@ -1,2 +1,0 @@
-The Dockerfile and MOS provisioning scripts are adapted from rpuls/my-own-suite, apps/jellyfin, revision 9f72c51f517467ae47336aea2779a4732baaca6c, under GNU AGPL version 3. Source: https://github.com/rpuls/my-own-suite/tree/9f72c51f517467ae47336aea2779a4732baaca6c/apps/jellyfin
-Changes: independent Arrchive package identity, shared read-only library paths, non-root runtime, and secret-header transport through a file descriptor.

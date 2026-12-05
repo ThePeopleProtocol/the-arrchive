@@ -4,9 +4,9 @@ Baseline inspected on 2026-12-04: installed MOS 0.24.0, source commit `6ca05f64e
 
 ## Private prototype status
 
-The private MOS fork now implements shared-storage grants, measured storage suitability, and coordinated pack setup. The modified platform is deployed on the disposable HP lab as a private 0.25.0 development build. Its package catalog contract accepts this repository's six independent applications and ten declared connections. These capabilities are not available in released MOS 0.24.0.
+The private MOS fork now implements shared-storage grants, measured storage suitability, and coordinated pack setup. The modified platform is deployed on the disposable HP lab as a private 0.25.0 development build. Its pack contract combines this repository's five community recipes with core Jellyfin and ten declared connections. These capabilities are not available in released MOS 0.24.0.
 
-The storage foundation has passed real NTFS grants, revocation, independent updates, provider removal, reboot, drive reattachment, and native configuration backup/restore drills. All six real applications have also passed account and API integration checks using native storage/network adapters. See [the validation record](VALIDATION.md) for precise scope; native owner installation, complete-stack recovery and finished media preferences remain unqualified. The upstream PR is deferred until the real use case is sufficiently tested.
+The storage foundation has passed real NTFS grants, revocation, independent updates, provider removal, reboot, drive reattachment, and native configuration backup/restore drills. All six real applications have also passed account and API integration checks, native movie and television request-to-browser-playback checks, browser-led installation with downloads deferred and added later, and same-server configuration recovery with a working post-restore television workflow. See [the validation record](VALIDATION.md) for precise scope; administration-route isolation and finished media preferences remain gaps. The upstream PR remains deferred.
 
 The following blocker analysis describes the original released-platform gaps and the boundaries the prototype must preserve.
 
