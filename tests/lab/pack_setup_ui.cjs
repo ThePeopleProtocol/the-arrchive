@@ -16,13 +16,15 @@ if(!base || !process.env.LAB_OWNER_EMAIL || !process.env.LAB_OWNER_PASSWORD)thro
     let installAttempts=0;
     await page.route('**/apps/packs/install-job',route=>{installAttempts++;return route.abort();});
     await page.goto(base+'/suite-manager/apps');
-    const source=page.locator('section.suite-app-catalog-section').filter({has:page.getByRole('heading',{name:'ThePeopleProtocol/the-arrchive',exact:true})});
-    const card=source.locator('article').filter({has:page.getByText('The Arrchive',{exact:true})});
+    const source=page.locator('section.mos-panel').filter({has:page.getByRole('heading',{name:'ThePeopleProtocol/the-arrchive',exact:true})});
+    const card=source.getByRole('button').filter({has:page.getByText('The Arrchive',{exact:true})});
     await expect(card).toHaveCount(1,{timeout:30000});
-    assert.equal(await page.locator('section.suite-app-catalog-section').filter({has:page.getByRole('heading',{name:'Apps',exact:true})}).getByText('The Arrchive',{exact:true}).count(),0);
-    await card.getByRole('button',{name:'View',exact:true}).click();
+    for(const app of ['Radarr','Sonarr','Seerr','Prowlarr','qBittorrent'])await expect(source.getByRole('button').filter({has:page.getByText(app,{exact:true})})).toHaveCount(1);
+    assert.equal(await page.locator('section.suite-app-catalog-section').filter({has:page.getByRole('heading',{name:'MOS catalog',exact:true})}).getByText('The Arrchive',{exact:true}).count(),0);
+    await card.click();
     const drawer=page.getByRole('dialog',{name:'The Arrchive details',exact:true});
     await expect(drawer).toHaveClass('suite-app-detail');
+    assert.equal(await drawer.evaluate(element=>Boolean(element.closest('.mos-panel'))),false,'The drawer must escape source-panel clipping');
     const edit=drawer.getByRole('button',{name:'Edit setup',exact:true});
     if(await edit.isVisible())await edit.click();
     const quality=drawer.getByRole('combobox',{name:'Quality for new requests',exact:true});
@@ -61,7 +63,7 @@ if(!base || !process.env.LAB_OWNER_EMAIL || !process.env.LAB_OWNER_PASSWORD)thro
       await route.fulfill({response,json:data});
     });
     await page.reload();
-    await card.getByRole('button',{name:'View',exact:true}).click();
+    await card.click();
     const password=drawer.getByLabel('App sign-in password',{exact:true});
     await expect(password).toBeVisible({timeout:30000});
     await expect(quality).toBeVisible();

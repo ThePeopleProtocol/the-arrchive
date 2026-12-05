@@ -1,5 +1,11 @@
 # Validation record
 
+## Upstream MOS synchronization
+
+On 2026-12-05, the private fork merged upstream `staging` commit `c3d8397197fc0db686cde7f8a4a517fa268ffcad`, which replaces app cards with source-grouped rows and retains installed external apps with their publisher. The pack now uses the same shared disclosure row above its source's apps. The merge exposed source-panel clipping of the pack drawer; rendering that overlay through a document-level portal fixed its unreachable approval checkbox.
+
+The merged platform was built and reconciled on the HP lab without reinstalling its apps. Browser checks passed for all five community apps under their source, the pack row and drawer, consent invalidation, simulated fresh-account fields and mobile overflow. No installation was attempted by the check. Workspace validation passed 1,715 unit tests with zero failures and nine Windows skips; the two known unsigned-core-catalog gates remain. MOS changes remain private and no upstream PR was opened.
+
 ## Owner walkthrough refinements
 
 Following the owner's 2026-12-05 walkthrough, qBittorrent is mandatory in this pack and the download-method choice is removed. The private MOS interface lists the pack within its external source, uses the existing app-card and detail-drawer layout, and keeps settings and password input together while preparing the access review in place. The quality control uses MOS's shared `Dropdown`, which currently wraps a native select pending the platform's final design-system specification.
