@@ -20,7 +20,8 @@ async function request(base, route, {data, key = process.env.API_KEY} = {}) {
   return response.status === 204 ? null : response.json();
 }
 async function put(route, data) {
-  const response = await fetch(local + route, {method: 'PUT', headers: {'Content-Type':'application/json','X-Api-Key':process.env.API_KEY},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
+  const {id,...writable}=data;
+  const response = await fetch(local + route, {method: 'PUT', headers: {'Content-Type':'application/json','X-Api-Key':process.env.API_KEY},body:JSON.stringify(writable),signal:AbortSignal.timeout(12000)});
   if (!response.ok) throw new SetupError('not-ready', 'A media service did not save its connection. Retry setup in MOS.');
 }
 async function configureManager(kind) {

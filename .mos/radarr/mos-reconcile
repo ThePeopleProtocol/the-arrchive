@@ -30,7 +30,7 @@ reconcile() {
     profile=$(printf '%s' "$profiles" | jq -ec --arg base "$base" '[.[] | select(.name == $base)][0] // empty') || return 1
     profile=$(printf '%s' "$profile" | jq --arg name "$name" 'del(.id) | .name=$name | .upgradeAllowed=false') || return 1
     if [[ $name == 'Arrchive Blu-ray' ]]; then
-      profile=$(printf '%s' "$profile" | jq 'def bluray: if .quality then .allowed=(.quality.resolution==1080 and .quality.source=="bluray") else .items |= map(bluray) | .allowed=any(.items[]; .allowed) end; .items |= map(bluray)') || return 1
+      profile=$(printf '%s' "$profile" | jq 'def bluray: if .quality then .allowed=(.quality.resolution==1080 and .quality.source=="bluray") else .items |= map(bluray) | .allowed=any(.items[]; .allowed) end; .items |= map(bluray) | .cutoff=([.items | .. | objects | select(.quality? != null and .allowed==true) | .quality.id][0])') || return 1
     fi
     printf '%s' "$profile" | request POST /qualityprofile >/dev/null || return 1
   done
