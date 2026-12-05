@@ -6,37 +6,149 @@
       "name": "The Arrchive",
       "summary": "Discover, request and watch your own media, with the supporting apps connected for you.",
       "minimumMosVersion": "0.25.0",
-      "setupNotice": "No indexers, memberships or media are bundled. Your library can be prepared before you add authorised download sources. The initial quality default is 1080p with automatic upgrades off.",
+      "setupNotice": "No sources, memberships or media are bundled. Quality presets affect new requests; existing titles keep their assigned profiles. New managed profiles have automatic upgrades off. Advanced language, HDR and 4K preferences are not configured by these presets.",
       "choices": [
         {
           "id": "downloads",
           "label": "Download method",
           "default": "bittorrent",
           "options": [
-            {"value": "bittorrent", "label": "BitTorrent", "description": "Install qBittorrent. You supply your own authorised search sources; none are included."},
-            {"value": "later", "label": "Configure later", "description": "Prepare your library and media apps without a download client. You can add BitTorrent later."}
+            {
+              "value": "bittorrent",
+              "label": "BitTorrent",
+              "description": "Install qBittorrent. You supply your own authorised search sources; none are included."
+            },
+            {
+              "value": "later",
+              "label": "Configure later",
+              "description": "Prepare your library and media apps without a download client. You can add BitTorrent later."
+            }
+          ]
+        },
+        {
+          "id": "mediaPreset",
+          "label": "Quality for new requests",
+          "default": "balanced",
+          "options": [
+            {
+              "value": "saver",
+              "label": "Storage saver (720p)",
+              "description": "Use the managers' standard 720p profiles for new requests."
+            },
+            {
+              "value": "balanced",
+              "label": "Balanced (1080p)",
+              "description": "Use standard 1080p profiles for new requests. Recommended for general playback."
+            },
+            {
+              "value": "bluray",
+              "label": "Blu-ray (1080p)",
+              "description": "Accept only 1080p Blu-ray sources for new requests. Files can be larger and fewer releases may qualify."
+            }
           ]
         }
       ],
       "applications": [
-        {"id": "radarr", "package": "radarr", "storage": true},
-        {"id": "sonarr", "package": "sonarr"},
-        {"id": "downloader", "package": "qbittorrent", "when": {"choice": "downloads", "equals": "bittorrent"}},
-        {"id": "player", "catalog": "mos", "package": "jellyfin", "homepage": true},
-        {"id": "indexers", "package": "prowlarr"},
-        {"id": "discovery", "package": "seerr", "homepage": true, "accountWith": "player"}
+        {
+          "id": "radarr",
+          "package": "radarr",
+          "storage": true
+        },
+        {
+          "id": "sonarr",
+          "package": "sonarr"
+        },
+        {
+          "id": "downloader",
+          "package": "qbittorrent",
+          "when": {
+            "choice": "downloads",
+            "equals": "bittorrent"
+          }
+        },
+        {
+          "id": "player",
+          "catalog": "mos",
+          "package": "jellyfin",
+          "homepage": true
+        },
+        {
+          "id": "indexers",
+          "package": "prowlarr"
+        },
+        {
+          "id": "discovery",
+          "package": "seerr",
+          "homepage": true,
+          "accountWith": "player",
+          "config": {
+            "mediaPreset": {
+              "choice": "mediaPreset"
+            }
+          }
+        }
       ],
       "connections": [
-        {"provider": "radarr", "capability": "workspace", "consumer": "sonarr", "slot": "files"},
-        {"provider": "radarr", "capability": "downloads", "consumer": "downloader", "slot": "files"},
-        {"provider": "radarr", "capability": "library", "consumer": "player", "slot": "sharedMedia"},
-        {"provider": "downloader", "capability": "qbittorrent", "consumer": "radarr", "slot": "downloader"},
-        {"provider": "downloader", "capability": "qbittorrent", "consumer": "sonarr", "slot": "downloader"},
-        {"provider": "sonarr", "capability": "sonarr", "consumer": "indexers", "slot": "sonarr"},
-        {"provider": "radarr", "capability": "radarr", "consumer": "indexers", "slot": "radarr"},
-        {"provider": "player", "capability": "mediaServer", "consumer": "discovery", "slot": "mediaServer"},
-        {"provider": "sonarr", "capability": "sonarr", "consumer": "discovery", "slot": "sonarr"},
-        {"provider": "radarr", "capability": "radarr", "consumer": "discovery", "slot": "radarr"}
+        {
+          "provider": "radarr",
+          "capability": "workspace",
+          "consumer": "sonarr",
+          "slot": "files"
+        },
+        {
+          "provider": "radarr",
+          "capability": "downloads",
+          "consumer": "downloader",
+          "slot": "files"
+        },
+        {
+          "provider": "radarr",
+          "capability": "library",
+          "consumer": "player",
+          "slot": "sharedMedia"
+        },
+        {
+          "provider": "downloader",
+          "capability": "qbittorrent",
+          "consumer": "radarr",
+          "slot": "downloader"
+        },
+        {
+          "provider": "downloader",
+          "capability": "qbittorrent",
+          "consumer": "sonarr",
+          "slot": "downloader"
+        },
+        {
+          "provider": "sonarr",
+          "capability": "sonarr",
+          "consumer": "indexers",
+          "slot": "sonarr"
+        },
+        {
+          "provider": "radarr",
+          "capability": "radarr",
+          "consumer": "indexers",
+          "slot": "radarr"
+        },
+        {
+          "provider": "player",
+          "capability": "mediaServer",
+          "consumer": "discovery",
+          "slot": "mediaServer"
+        },
+        {
+          "provider": "sonarr",
+          "capability": "sonarr",
+          "consumer": "discovery",
+          "slot": "sonarr"
+        },
+        {
+          "provider": "radarr",
+          "capability": "radarr",
+          "consumer": "discovery",
+          "slot": "radarr"
+        }
       ],
       "readyNotice": "Your library apps are connected. Downloads need a configured download client and your own authorised search sources in Prowlarr. No indexers, provider accounts or content are bundled."
     }

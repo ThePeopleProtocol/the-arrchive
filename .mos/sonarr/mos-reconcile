@@ -23,10 +23,17 @@ reconcile() {
     jq -nc --arg path "$root" '{path:$path}' | request POST /rootfolder >/dev/null || return 1
   fi
   profiles=$(request GET /qualityprofile </dev/null) || return 1
-  if ! printf '%s' "$profiles" | jq -e 'any(.[]; .name == "Arrchive Balanced")' >/dev/null; then
-    profile=$(printf '%s' "$profiles" | jq -ec '[.[] | select(.name == "HD-1080p")][0] // empty') || return 1
-    printf '%s' "$profile" | jq 'del(.id) | .name="Arrchive Balanced" | .upgradeAllowed=false' | request POST /qualityprofile >/dev/null || return 1
-  fi
+  local preset name base
+  for preset in 'Arrchive Storage Saver|HD-720p' 'Arrchive Balanced|HD-1080p' 'Arrchive Blu-ray|HD-1080p'; do
+    IFS='|' read -r name base <<< "$preset"
+    printf '%s' "$profiles" | jq -e --arg name "$name" 'any(.[]; .name == $name)' >/dev/null && continue
+    profile=$(printf '%s' "$profiles" | jq -ec --arg base "$base" '[.[] | select(.name == $base)][0] // empty') || return 1
+    profile=$(printf '%s' "$profile" | jq --arg name "$name" 'del(.id) | .name=$name | .upgradeAllowed=false') || return 1
+    if [[ $name == 'Arrchive Blu-ray' ]]; then
+      profile=$(printf '%s' "$profile" | jq 'def bluray: if .quality then .allowed=(.quality.resolution==1080 and .quality.source=="bluray") else .items |= map(bluray) | .allowed=any(.items[]; .allowed) end; .items |= map(bluray)') || return 1
+    fi
+    printf '%s' "$profile" | request POST /qualityprofile >/dev/null || return 1
+  done
   local management
   management=$(request GET /config/mediamanagement </dev/null) || return 1
   if ! printf '%s' "$management" | jq -e '.copyUsingHardlinks == true' >/dev/null; then

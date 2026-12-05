@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "seerr",
   "name": "Seerr",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "appVersion": "3.5.2",
   "minimumMosVersion": "0.25.0",
   "architectures": [
@@ -43,6 +43,13 @@
           "bytes": 16,
           "encoding": "hex"
         }
+      },
+      {
+        "id": "mediaPreset",
+        "type": "text",
+        "label": "Request quality preset",
+        "required": true,
+        "default": "balanced"
       }
     ]
   },
@@ -64,7 +71,8 @@
         "env": {
           "API_KEY": "${secret.apiKey}",
           "LOG_LEVEL": "warn",
-          "TZ": "Etc/UTC"
+          "TZ": "Etc/UTC",
+          "MOS_MEDIA_PRESET": "${config.mediaPreset}"
         },
         "volumes": [
           "config:/app/config"

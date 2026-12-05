@@ -30,7 +30,10 @@ async function configureManager(kind) {
   if (!endpoint || !key) throw new SetupError('not-ready', 'Connect the movie and television managers in MOS before completing discovery setup.');
   const url = new URL(endpoint);
   const profiles = await request(endpoint, '/api/v3/qualityprofile', {key});
-  const profile = profiles.find(item => item.name === 'Arrchive Balanced');
+  const presets={saver:'Arrchive Storage Saver',balanced:'Arrchive Balanced',bluray:'Arrchive Blu-ray'};
+  const selected=presets[process.env.MOS_MEDIA_PRESET || 'balanced'];
+  if(!selected)throw new SetupError('not-ready','Choose a supported request quality preset in MOS.');
+  const profile = profiles.find(item => item.name === selected);
   const folder = kind === 'radarr' ? '/data/media/movies' : '/data/media/tv';
   const folders = await request(endpoint, '/api/v3/rootfolder', {key});
   if (!profile || !folders.some(item => item.path === folder)) throw new SetupError('not-ready', 'The shared library or its quality preset is still being prepared. Retry setup in MOS.');

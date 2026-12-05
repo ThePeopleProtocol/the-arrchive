@@ -79,6 +79,7 @@ async function main(){
     const serviceId=Object.keys(manifest.resources.services)[0];
     const app={id:entry.package,role:entry.id,manifest,secrets:{},config:{adminName:'owner@example.test'},identity:{packageId:`x-${namespace}-${manifest.id}`,instanceId,packageDigest:digestAppPackage(snapshot)},serviceId};
     for(const field of manifest.setup?.fields||[])if(field.generated)app.secrets[field.id]=crypto.randomBytes(field.generated.bytes).toString(field.generated.encoding);
+    for(const field of manifest.setup?.fields||[])if(!field.secret&&!field.generated&&typeof field.default==='string'&&!field.default.includes('${'))app.config[field.id]??=field.default;
     redactions.push(...Object.values(app.secrets));
     app.service={...manifest.resources.services[serviceId],id:serviceId,environment:{},imageTag:`arrchive-dev-${entry.package}:0.1.0`,public:false};
     app.service.environment=Object.fromEntries(Object.entries(app.service.env||{}).map(([key,value])=>[key,render(value,app)]));
