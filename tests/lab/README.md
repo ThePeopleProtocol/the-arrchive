@@ -1,12 +1,26 @@
 # Disposable lab checks
 
+## Current single-package prototype
+
+`single_package.cjs` requires a disposable Linux Docker host and root. Set `ARRCHIVE_SOURCE_ROOT` to this repository and run `node tests/lab/single_package.cjs`. It builds the seven real service images, creates uniquely named containers/config volumes and one temporary shared media folder, verifies account setup and repetition, authentication, all three quality presets, shared visibility, hardlinks, read-only Jellyfin access, hub restart and bounded credential-log checks. Cleanup removes only its own tracked containers, volumes, network and temporary files. Images remain cached for subsequent runs.
+
+Set `ARRCHIVE_WORKFLOW=1 ARRCHIVE_INDEXER=1 FIXTURE_BIND_ADDRESS=<lab-private-ip>` to add the generated-video request/search/download/import/indexing/byte-range workflow. The fixture uses a real title only for metadata matching; it serves its own generated video rather than the named film. It needs ordinary metadata connectivity and temporarily serves its fixture on the lab's private network. It does not publish the applications' administration ports.
+
+This is not a native MOS installation check. The package's intra-app `additionalMounts` contract remains under discussion in MOS issue #378, and its provisional minimum version intentionally blocks current MOS. Do not bypass that guard or use the harness as an installer.
+
+`single_package_browser.cjs` runs that isolated workflow over SSH and adds Chromium checks of the real front page, quality saving, mobile overflow and imported-video playback. Set `MOS_SOURCE_ROOT`, `MOS_LAB_ADDRESS`, `MOS_LAB_SSH_KEY` and `MOS_LAB_KNOWN_HOSTS`; it expects the source staged at `/home/mos/arrchive-single-source`. Its generated app password stays in memory and travels to the remote test only on stdin. The harness briefly serves the hub and player through private-network test proxies, waits for the browser result and removes its resources afterward. This is browser qualification of the container prototype, not native MOS routes or installation.
+
+## Historical independent-app checks
+
+The following instructions concern the retired six-app prototype. Its source recipes and pack definition now live under `tests/fixtures/legacy-packages/`, outside the active catalog. They establish earlier evidence, not current single-package qualification.
+
 Run these checks only on a Linux Docker lab. They create and remove uniquely named test containers and configuration volumes. The full-stack check additionally creates its own sparse 2 GiB NTFS image, loop device, mounts, storage grants and networks. It requires root, `ntfs-3g`/NTFS formatting tools, `losetup`, Node.js 22 or later, and the private MOS checkout with dependencies installed.
 
 Build the real recipes from the repository root:
 
 ```sh
 for app in radarr sonarr qbittorrent prowlarr seerr; do
-  docker build -t "arrchive-dev-$app:0.1.0" ".mos/$app"
+  docker build -t "arrchive-dev-$app:0.1.0" "tests/fixtures/legacy-packages/$app"
 done
 docker build -t arrchive-dev-jellyfin:0.1.0 "$MOS_SOURCE_ROOT/apps/jellyfin"
 python3 tests/lab/package_bootstrap.py

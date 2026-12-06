@@ -1,5 +1,7 @@
 # Project: MOS Media Stack Pack
 
+Architecture update, 2026-12-06: the accepted direction is one MOS media app containing its own Jellyfin, Seerr, managers, source manager and downloader. The remaining MOS proposal is sharing one app-owned folder among services within that package (issue #378). The original brief below is retained as product context; its independent-app/pack implementation assumptions are superseded. Future supported connections to another player remain possible but are not part of this implementation.
+
 ## Mission
 
 Build the easiest, most robust, secure and user-friendly ARR stack installer available anywhere, integrated natively into My Own Suite (MOS).

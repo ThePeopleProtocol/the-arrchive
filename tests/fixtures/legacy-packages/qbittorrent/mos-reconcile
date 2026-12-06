@@ -1,0 +1,23 @@
+#!/bin/bash
+set -uo pipefail
+request() { curl --silent --fail --max-time 10 -H @<(printf 'Authorization: Bearer qbt_%s\n' "$MOS_API_KEY") "$@"; }
+while true; do
+  if request http://127.0.0.1:8080/api/v2/app/version >/dev/null 2>&1 && [[ -d /data/downloads ]]; then
+    s6-setuidgid abc mkdir -p /data/downloads/torrents/{movies,tv,incomplete}
+    # These are the package's managed download paths and router-exposure settings.
+    preferences=$(request http://127.0.0.1:8080/api/v2/app/preferences 2>/dev/null) || { sleep 1; continue; }
+    printf '%s' "$preferences" | jq -c --arg host "${MOS_PUBLIC_HOST:-localhost}" '{save_path:"/data/downloads/torrents/",temp_path:"/data/downloads/torrents/incomplete/",temp_path_enabled:true,auto_tmm_enabled:true,use_category_paths_in_manual_mode:true,upnp:false,web_ui_upnp:false,web_ui_domain_list:((.web_ui_domain_list|split(";"))+[$host,"qbittorrent","localhost","127.0.0.1"]|unique|join(";"))}' \
+      | jq -sRr '"json="+@uri' | request -X POST -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- http://127.0.0.1:8080/api/v2/app/setPreferences >/dev/null 2>&1
+    for category in movies tv; do
+      categories=$(request http://127.0.0.1:8080/api/v2/torrents/categories 2>/dev/null) || continue
+      action=''
+      if ! printf '%s' "$categories" | jq -e --arg key "$category" 'has($key)' >/dev/null; then action=createCategory
+      elif printf '%s' "$categories" | jq -e --arg key "$category" '.[$key].savePath == ""' >/dev/null; then action=editCategory; fi
+      if [[ -n $action ]]; then
+        printf 'category=%s&savePath=/data/downloads/torrents/%s' "$category" "$category" \
+          | request -X POST -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "http://127.0.0.1:8080/api/v2/torrents/$action" >/dev/null 2>&1
+      fi
+    done
+  fi
+  sleep 15
+done

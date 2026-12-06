@@ -1,0 +1,73 @@
+const http=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const runtime=require('./runtime.cjs');
+const sessions=new Map(),attempts=new Map();
+const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
+let work=Promise.resolve();
+function exclusive(fn){const next=work.then(fn);work=next.catch(()=>{});return next;}
+function send(response,status,data){response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify(data));}
+async function body(request){let text='';for await(const chunk of request){text+=chunk;if(Buffer.byteLength(text)>4096)throw Error('Request too large');}return JSON.parse(text);}
+function session(request){const token=request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('arrchive_session='))?.slice(17);const found=sessions.get(token);return found?.expires>Date.now()?found:null;}
+function cookie(token,expired=false){return 'arrchive_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
+async function health(){
+  const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
+    try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
+  }));
+  return {ready:fs.existsSync('/data') && states.every(([,ready])=>ready),services:Object.fromEntries(states),storage:fs.existsSync('/data')};
+}
+const server=http.createServer(async(request,response)=>{
+  response.setHeader('X-Content-Type-Options','nosniff');
+  response.setHeader('Referrer-Policy','same-origin');
+  response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+  try{
+    const url=new URL(request.url,'http://localhost');
+    if(request.method==='GET' && url.pathname==='/health'){const status=await health();send(response,status.ready?200:503,status);return;}
+    if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
+    if(request.method==='GET' && ['/', '/web.js','/web.css'].includes(url.pathname)){
+      const file=url.pathname==='/'?'web.html':url.pathname.slice(1);
+      response.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});
+      response.end(fs.readFileSync(path.join(__dirname,file)));return;
+    }
+    if(!['GET','POST','PUT'].includes(request.method)){send(response,405,{error:'Method not allowed'});return;}
+    if(request.method!=='GET'){
+      const expected=(process.env.PUBLIC_SCHEME || 'http')+'://'+(process.env.PUBLIC_HOST || 'arrchive.localhost');
+      if(request.headers.origin!==expected || request.headers['content-type']!=='application/json'){send(response,403,{error:'Use the Arrchive page to change settings.'});return;}
+    }
+    if(request.method==='POST' && url.pathname==='/api/login'){
+      const input=await body(request);
+      if(typeof input.username!=='string' || typeof input.password!=='string'){send(response,400,{error:'Enter your app sign-in.'});return;}
+      const fingerprint=crypto.createHash('sha256').update(request.socket.remoteAddress+'\n'+input.username).digest('hex');
+      for(const [id,value]of attempts)if(value.until<Date.now())attempts.delete(id);
+      const count=attempts.get(fingerprint)||{count:0,until:Date.now()+5*60000};
+      if(count.count>=10){send(response,429,{error:'Too many sign-in attempts. Try again in five minutes.'});return;}
+      attempts.set(fingerprint,{...count,count:count.count+1});
+      let authenticated;
+      try{authenticated=await runtime.login(input.username,input.password,{administrator:false});}finally{input.password=null;}
+      attempts.delete(fingerprint);
+      for(const [id,value]of sessions)if(value.expires<Date.now())sessions.delete(id);
+      if(sessions.size>=500)sessions.delete(sessions.keys().next().value);
+      const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{expires:Date.now()+43200000,administrator:Boolean(authenticated.User.Policy.IsAdministrator)});
+      response.setHeader('Set-Cookie',cookie(token));send(response,200,{signedIn:true});return;
+    }
+    const signedIn=session(request);
+    if(!signedIn){send(response,401,{error:'Sign in with your Arrchive account.'});return;}
+    if(request.method==='POST' && url.pathname==='/api/logout'){
+      const token=request.headers.cookie?.match(/(?:^|;\s*)arrchive_session=([^;]+)/)?.[1];sessions.delete(token);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
+    }
+    if(request.method==='GET' && url.pathname==='/api/status'){
+      const status=await health();let sources=null;
+      if(signedIn.administrator)try{sources=(await runtime.request('prowlarr','/api/v1/indexer')).length;}catch{}
+      send(response,200,{...status,canManage:signedIn.administrator,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+    }
+    if(request.method==='PUT' && url.pathname==='/api/quality'){
+      if(!signedIn.administrator){send(response,403,{error:'Only the Arrchive administrator can change request quality.'});return;}
+      const input=await body(request);await exclusive(()=>runtime.changeQuality(input.quality));send(response,200,{quality:runtime.settings().quality});return;
+    }
+    send(response,404,{error:'Not found'});
+  }catch(error){send(response,error instanceof runtime.SetupError?409:400,{error:error instanceof runtime.SetupError?error.message:'The request could not be completed.'});}
+});
+const timer=setInterval(()=>void exclusive(()=>runtime.reconcile()).catch(()=>{}),15000);
+server.listen(8088,'0.0.0.0');
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{clearInterval(timer);server.close(()=>process.exit(0));});

@@ -1,59 +1,35 @@
 # The Arrchive
 
-A native [My Own Suite (MOS)](https://myownsuite.org/) media stack pack, aiming to make a self-hosted media server easy to install, connect, and maintain.
+One personal streaming system for [My Own Suite](https://myownsuite.org/), powered by Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and qBittorrent.
 
-## Project status
+Install one MOS app, choose your drive and app sign-in, then use **Watch** for Jellyfin and **Discover & request** for Seerr. Arrchive connects the included services automatically. **Sources** opens Prowlarr to add sources you are authorised to use. Advanced users can open the managers and downloader; ordinary setup should not require them.
 
-Experimental six-app composition: MOS core Jellyfin plus community Seerr, Sonarr, Radarr, Prowlarr and qBittorrent packages under `.mos/`. The actual MOS-installed pack passes generated movie and television workflows: Seerr request, Prowlarr search, download, automatic hardlink import and browser playback. Reusing an existing core Jellyfin preserves its libraries and watch history, and native same-server configuration recovery passes with a working post-restore workflow. Complete product qualification remains in progress. See [the validation record](docs/VALIDATION.md). This is not yet ready for everyday use.
+## Development status
 
-Native shared storage and coordinated setup are implemented and lab-tested on our private MOS fork, using `.mos/packs.json`. The pack always includes qBittorrent; its publisher chooses the supporting apps, so owners only choose storage, request quality and app credentials. Basic request-quality presets are available; administration-route isolation and advanced language, HDR and 4K preferences remain gaps. The public MOS release does not support this setup yet. See [the findings and required contracts](docs/MOS-CONTRACTS.md). Shared storage and coordinated setup are separate provisional platform changes and should be proposed separately after qualification.
+This branch replaces the earlier six-app pack with one multi-container package under `.mos/arrchive/`. It includes its own Jellyfin and a small front page for navigation, source status and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
 
-The development catalog and six-app pack are published on [`feat/media-catalog`](https://github.com/ThePeopleProtocol/the-arrchive/tree/feat/media-catalog). The catalog supplies five community apps; the pack selects Jellyfin from MOS itself. This setup requires the private MOS 0.25.0 development build and is for disposable-lab evaluation. The repository's default branch does not publish the catalog yet.
+**This is a prototype, not yet a native-installable release.** MOS needs a small extension allowing several services in the same package to mount one app-owned drive folder. The manifest contains the proposed `additionalMounts` field from [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378); its spelling, semantics and release version have not been agreed. The provisional `minimumMosVersion: 0.26.0` prevents installation on the current lab build and is not a claim that MOS has released or accepted this interface. Bypassing that version guard would not make these mounts work.
 
-## Development
+The maintainer recommended this architecture in [the earlier review](https://github.com/rpuls/my-own-suite/pull/377#issuecomment-7462987331). Cross-app storage grants and an app-pack coordinator are no longer required. The old recipes are retained only as test fixtures under `tests/fixtures/legacy-packages/`, outside this branch's catalog.
 
-Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to the private MOS development checkout, then run `npm run check`. This uses MOS's own manifest, external-source, identity, compatibility and pack validators, plus a check for immutable Dockerfile base images. `MOS_PLATFORM_VERSION` defaults to `0.25.0` and can be overridden.
+## Everyday use
 
-The upstream MOS checkout in this laptop's `Documents/GitHub` is older than the lab; do not use it as the platform reference without updating it. The lab baseline is MOS source commit `6ca05f64e134c03a17d5702ade18c99adc75c650`.
+- **Watch (Jellyfin):** films, series, playback apps and viewing history.
+- **Discover & request (Seerr):** discovery, requests and availability.
+- **Sources (Prowlarr):** add and check your authorised search sources once.
+- **Quality:** Storage saver (720p), Balanced (1080p), or Blu-ray (1080p) for new requests. Existing titles keep their assigned profiles. New managed profiles have automatic upgrades off; language, HDR, codecs and separate 4K policy are outside these presets.
+- **Advanced settings:** Radarr, Sonarr and qBittorrent remain accessible by their own names.
 
-Real-container, native workflow and credential-leak checks are described in [the disposable lab instructions](tests/lab/README.md). Their scope and cleanup differ: isolated checks create their own apps, while native checks use the installed pack and remove only tracked generated fixtures.
+There are no bundled sources, memberships or media. Configuration backups do not include media files on the selected drive.
 
-## Core stack
+## Development and testing
 
-- Jellyfin for media playback.
-- Seerr for discovery and requests.
-- Sonarr and Radarr for television and movie management.
-- Prowlarr for indexer management.
-- qBittorrent for downloads from user-configured, authorised sources.
+Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a MOS checkout and run `npm run check`. Its target defaults to the provisional `MOS_PLATFORM_VERSION=0.26.0`. This checks current package rules against a hypothetical target version; it does not implement or qualify the proposed storage extension.
 
-## Design goals
+`tests/lab/single_package.cjs` builds the seven service images and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native MOS installation remains blocked on the agreed storage contract. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
 
-- Independently manageable MOS applications with coordinated onboarding.
-- Automatic integrations without manually copying internal API keys.
-- Shared storage with verified permissions and hardlink support where available.
-- Secure defaults, useful health checks, and recoverable configuration.
-- Updates and pack removal that preserve existing media.
+## Future connections
 
-## How the group fits together
+The library layout and media-server API endpoint are explicit and separate from discovery, managers and downloads. This leaves room for a later supported read-only connection to MOS's Jellyfin, Plex or another player. No player selector, plugin framework or cross-app mount workaround is implemented now. The included Jellyfin is the player for this prototype.
 
-The MOS pack coordinates installation and maintenance. It does not need another always-running control application. Once configured, the apps communicate directly through their declared connections.
-
-| Role | App or resource |
-| --- | --- |
-| Set up the group, approve access, manage app updates and recovery | MOS / Suite Manager |
-| Find films and series, make requests, see availability | Seerr |
-| Watch media and manage playback accounts | Jellyfin |
-| Configure search sources once and synchronize them to the managers | Prowlarr |
-| Choose releases, manage movie/series libraries and import downloads | Radarr / Sonarr |
-| Download and seed | qBittorrent |
-| Keep downloads and libraries accessible with explicit file permissions | MOS-managed shared storage |
-
-Seerr and Jellyfin are the two everyday entry points. Prowlarr is the search-source hub. Shared storage is the file hub; it is not an extra app. Radarr currently publishes the workspace capability, but MOS preserves that resource and its grants independently of Radarr's installation lifetime. Radarr does not orchestrate the other apps.
-
-The pack references MOS's core Jellyfin package directly. The private fork adds the media-server export and optional read-only shared-library connection, and resolves `catalog: "mos"` references from its own core package source. Tests preserve existing Jellyfin accounts, library identities, original paths, preferences and viewing history. The old experimental community Jellyfin recipe has been retired after the native transition passed. An existing installation of that separate app is never silently replaced or deleted; the disposable lab's duplicate was explicitly uninstalled through MOS.
-
-Choose **Storage saver (720p)**, **Balanced (1080p)** or **Blu-ray (1080p)** for new requests in the pack setup. MOS reviews the changed setting before applying it to the existing apps; no app password is required again. Existing titles keep their assigned profiles. New managed profiles have automatic upgrades off. These presets do not configure language, HDR, codecs or separate 4K routing.
-
-## Full scope
-
-The full requested product scope is preserved in [the project brief](docs/PROJECT-BRIEF.md). Passing the current core proof does not complete every product requirement.
+The original requested scope is retained in [the project brief](docs/PROJECT-BRIEF.md); this architecture supersedes its earlier independent-app packaging assumption.

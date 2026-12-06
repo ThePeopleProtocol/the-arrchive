@@ -91,10 +91,10 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,o
     assert.equal(original,library,'Import must preserve the torrent source as a hardlink');
     assert(Number(library.split(':')[2])>=2);
     console.log('WORKFLOW_HARDLINK_IMPORT_COMPLETED');
-    const key=(await run('docker',['exec',player.container,'cat','/config/mos-api-key'])).stdout.trim();redactions.push(key);
+    const key=player.apiKey || (await run('docker',['exec',player.container,'cat','/config/mos-api-key'])).stdout.trim();redactions.push(key);
     const playerBase=`http://${player.ip}:8096`,headers={Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-workflow", Version="1", Token="${key}"`};
     const refreshed=await fetch(playerBase+'/Library/Refresh',{method:'POST',headers,signal:AbortSignal.timeout(20000)});assert(refreshed.ok,'Jellyfin library refresh returned '+refreshed.status);
-    const readerRoot=Object.values(player.manifest.integrations).find(slot=>slot.apply.kind==='shared-storage').apply.path;
+    const readerRoot=player.libraryRoot || Object.values(player.manifest.integrations).find(slot=>slot.apply.kind==='shared-storage').apply.path;
     const playerPath=path.posix.join(readerRoot,path.posix.relative('/data/media',mediaFile.path));
     const item=await until('Jellyfin indexes imported media',async()=>{const response=await fetch(playerBase+'/Items?Recursive=true&IncludeItemTypes='+media.itemType+'&Fields=Path,MediaSources',{headers,signal:AbortSignal.timeout(20000)});assert(response.ok);const data=await response.json();const found=data.Items.find(row=>row.Path===playerPath);assert(found);return found;},180000);
     await onArtifact({kind:'player-item',id:item.Id,...(media.type==='tv'?{parentId:item.SeriesId}:{})});

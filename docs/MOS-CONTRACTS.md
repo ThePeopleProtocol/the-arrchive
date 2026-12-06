@@ -1,5 +1,7 @@
 # Native MOS contracts needed by The Arrchive
 
+Superseded architecture, 2026-12-06: the maintainer declined general cross-app storage and recommended one multi-container MOS package. The active proposal is [issue #378](https://github.com/rpuls/my-own-suite/issues/378), allowing a single package-owned drive folder to be mounted into several services. The existing private pack/storage implementation and analysis below are historical evidence, not the current upstream plan. No production workaround is used while that manifest contract is discussed. The native quality-field dropdown is also unavailable in ordinary app manifests; quality selection now belongs to Arrchive's own interface.
+
 Baseline inspected on 2026-12-04: installed MOS 0.24.0, source commit `6ca05f64e134c03a17d5702ade18c99adc75c650`. These are findings against that source, not assumptions about all future MOS releases.
 
 ## Private prototype status

@@ -1,0 +1,148 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const {execFile}=require('node:child_process');
+const {promisify}=require('node:util');
+const workflow=require('./workflow_fixture.cjs');
+const http=require('node:http');
+if(process.platform!=='linux'||process.getuid()!==0)throw Error('Use a disposable Linux Docker lab as root.');
+const execute=promisify(execFile);
+const source=process.env.ARRCHIVE_SOURCE_ROOT || path.resolve(__dirname,'../..');
+const directory=path.join(source,'.mos/arrchive');
+const manifest=JSON.parse(fs.readFileSync(path.join(directory,'manifest.json')));
+const root=fs.mkdtempSync('/tmp/arrchive-single-package-');
+const prefix=path.basename(root),network=prefix+'-network',apps=new Map(),volumes=new Set(),containers=[];
+const secrets=Object.fromEntries(manifest.setup.fields.filter(field=>field.generated).map(field=>[field.id,crypto.randomBytes(field.generated.bytes).toString(field.generated.encoding)]));
+const account={username:'arrchive-fixture@example.test',email:'arrchive-fixture@example.test',password:crypto.randomBytes(24).toString('base64url')};
+const redactions=[account.password,...Object.values(secrets)];
+const run=(file,args,options={})=>execute(file,args,{timeout:options.timeout || 60000,maxBuffer:2*1024*1024});
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function until(description,check,timeout=240000){const end=Date.now()+timeout;let failure;do{try{return await check();}catch(error){failure=error;await pause(1500);}}while(Date.now()<end);throw Error(description+': '+failure.message);}
+function render(value){return value.replace(/\$\{secret\.([^}]+)\}/g,(_,name)=>secrets[name]).replaceAll('${app.host}','arrchive.fixture.test').replaceAll('${app.scheme}','http');}
+async function request(id,route,{method='GET',data,headers={}}={}){
+  const app=apps.get(id);
+  if(id==='qbittorrent')headers={...headers,Authorization:'Bearer qbt_'+secrets.qbittorrentKey,Host:'qbittorrent:8080'};
+  else if(id!=='arrchive' && id!=='jellyfin')headers={...headers,'X-Api-Key':secrets[id+'Key']};
+  const response=await fetch('http://'+app.ip+':'+app.service.internalPort+route,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
+  assert(response.ok,id+' '+route+' returned '+response.status);
+  const text=await response.text();try{return JSON.parse(text);}catch{return text;}
+}
+async function main(){
+  let failure;
+  try{
+    if(process.env.ARRCHIVE_BROWSER==='1'){
+      const reader=require('node:readline').createInterface({input:process.stdin,terminal:false});
+      for await(const line of reader){assert(line.length<4096);Object.assign(account,JSON.parse(line));break;}reader.close();redactions.push(account.password);
+    }
+    fs.mkdirSync(path.join(root,'data'),{mode:0o775});fs.chownSync(path.join(root,'data'),0,61000);fs.chmodSync(path.join(root,'data'),0o2775);
+    await run('docker',['network','create',network]);
+    const folder=manifest.storage.folders[0];
+    const mounts=[{service:folder.service,path:folder.path,access:folder.access},...folder.additionalMounts];
+    assert.equal(new Set(mounts.map(mount=>mount.service)).size,mounts.length);
+    for(const [id,service]of Object.entries(manifest.resources.services)){
+      const image='arrchive-single-'+id+':dev';
+      await run('docker',['build','-q','-t',image,'-f',path.join(directory,service.dockerfile),directory],{timeout:300000});
+      const container=prefix+'-'+id,args=['run','-d','--name',container,'--network',network,'--network-alias',id];
+      containers.push(container);
+      for(const [name,value]of Object.entries(service.env || {}))args.push('-e',name+'='+render(value));
+      for(const specification of service.volumes || []){
+        const [name,target]=specification.split(':');const volume=prefix+'-'+name;volumes.add(volume);args.push('-v',volume+':'+target);
+      }
+      for(const mount of mounts.filter(mount=>mount.service===id))args.push('--mount','type=bind,src='+path.join(root,'data')+',dst='+mount.path+(mount.access==='read'?',readonly':''));
+      args.push(image);await run('docker',args);
+      const inspected=JSON.parse((await run('docker',['inspect',container])).stdout)[0];
+      assert(!JSON.stringify(inspected.Config.Env).includes(account.password));
+      apps.set(id,{container,ip:inspected.NetworkSettings.Networks[network].IPAddress,service,secrets:{apiKey:secrets[id+'Key']},manifest,...(id==='jellyfin'?{role:'player',libraryRoot:'/data/media'}:{})});
+      console.log('SERVICE_STARTED '+id);
+    }
+    await until('All package services become ready',async()=>assert((await request('arrchive','/health')).ready));
+    const input=JSON.stringify(account)+'\n';
+    const provision=()=>new Promise((resolve,reject)=>{
+      const child=require('node:child_process').spawn('docker',['exec','-i',apps.get('arrchive').container,'/usr/local/bin/mos-account'],{stdio:['pipe','pipe','pipe']});
+      let output='';child.stdout.on('data',data=>{output+=data;});child.stderr.resume();
+      child.on('error',reject);child.on('close',code=>{try{assert.equal(code,0,'Account command refused setup: '+output);assert.equal(JSON.parse(output).result,'updated');resolve();}catch(error){reject(error);}});
+      child.stdin.end(input);
+    });
+    await provision();await provision();console.log('ACCOUNT_PROVISION_AND_REPEAT_PASSED');
+    const playerKey=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token;
+    apps.get('jellyfin').apiKey=playerKey;redactions.push(playerKey);
+    const hub='http://'+apps.get('arrchive').ip+':8088';
+    assert.equal((await fetch(hub+'/api/status')).status,401);
+    assert.equal((await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://wrong.test','Content-Type':'application/json'},body:JSON.stringify(account)})).status,403);
+    const signed=await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify(account)});
+    assert.equal(signed.status,200);const cookie=signed.headers.get('set-cookie').split(';')[0];
+    const headers={Cookie:cookie,Origin:'http://arrchive.fixture.test'};
+    const status=await request('arrchive','/api/status',{headers});assert(status.configured && status.sources===0);
+    assert(status.canManage);
+    await request('jellyfin','/Users/New',{method:'POST',data:{Name:'arrchive-viewer@example.test',Password:account.password},headers:{Authorization:'MediaBrowser Token="'+playerKey+'"'}});
+    const viewer=await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({username:'arrchive-viewer@example.test',password:account.password})});
+    assert.equal(viewer.status,200);const viewerCookie=viewer.headers.get('set-cookie').split(';')[0];
+    assert.equal((await request('arrchive','/api/status',{headers:{Cookie:viewerCookie}})).canManage,false);
+    assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
+    assert.equal(status.urls.watch,'http://arrchive-watch.fixture.test/');
+    // The host follows MOS's first-label route convention, including a namespace prefix.
+    assert(Object.keys(status.urls).length===6);
+    const before={radarr:await request('radarr','/api/v3/qualityprofile'),sonarr:await request('sonarr','/api/v3/qualityprofile')};
+    for(const [quality,name]of [['saver','Arrchive Storage Saver'],['bluray','Arrchive Blu-ray'],['balanced','Arrchive Balanced']]){
+      await request('arrchive','/api/quality',{method:'PUT',data:{quality},headers});
+      for(const manager of ['radarr','sonarr']){
+        assert.deepEqual(await request(manager,'/api/v3/qualityprofile'),before[manager]);
+        const servers=await request('seerr','/api/v1/settings/'+manager);assert.equal(servers.length,1);assert.equal(servers[0].activeProfileName,name);
+      }
+    }
+    console.log('AUTH_AND_THREE_PRESETS_PASSED');
+    await run('docker',['exec','--user','1000:61000',apps.get('qbittorrent').container,'/bin/sh','-c','printf fixture > /data/downloads/torrents/movies/visibility.txt && ln /data/downloads/torrents/movies/visibility.txt /data/media/movies/visibility.txt']);
+    const first=(await run('docker',['exec',apps.get('radarr').container,'stat','-c','%d:%i','/data/downloads/torrents/movies/visibility.txt'])).stdout;
+    const second=(await run('docker',['exec',apps.get('jellyfin').container,'stat','-c','%d:%i','/data/media/movies/visibility.txt'])).stdout;assert.equal(first,second);
+    let denied=false;try{await run('docker',['exec',apps.get('jellyfin').container,'/bin/sh','-c','touch /data/media/movies/readonly-probe']);}catch{denied=true;}assert(denied);
+    console.log('SHARED_FOLDER_HARDLINK_AND_READONLY_PASSED');
+    const verifyPlayback=async({itemId})=>{
+      if(process.env.ARRCHIVE_BROWSER!=='1')return;
+      const proxies=[];
+      async function proxy(id){
+        const app=apps.get(id);
+        const server=http.createServer((incoming,outgoing)=>{
+          const upstream=http.request({hostname:app.ip,port:app.service.internalPort,path:incoming.url,method:incoming.method,headers:incoming.headers},response=>{outgoing.writeHead(response.statusCode,response.headers);response.pipe(outgoing);});
+          upstream.on('error',()=>outgoing.writeHead(502).end());incoming.pipe(upstream);
+        });
+        await new Promise(resolve=>server.listen(0,process.env.FIXTURE_BIND_ADDRESS,resolve));proxies.push(server);return server.address().port;
+      }
+      try{
+        const hubPort=await proxy('arrchive'),playerPort=await proxy('jellyfin');
+        console.log('BROWSER_READY '+JSON.stringify({root,hubPort,playerPort,itemId}));
+        const deadline=Date.now()+300000;
+        while(!fs.existsSync(path.join(root,'browser-passed'))){
+          assert(!fs.existsSync(path.join(root,'browser-failed')),'Browser qualification failed');
+          assert(Date.now()<deadline,'Browser qualification timed out');await pause(1000);
+        }
+      }finally{for(const server of proxies){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}}
+    };
+    if(process.env.ARRCHIVE_WORKFLOW==='1'){
+      console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback})}));
+      const media=require('./workflow_media.cjs').selectedMedia(),route=media.type==='tv'?'/api/v3/series':'/api/v3/movie';
+      const assigned=(await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]);assert(assigned.length);
+      await request('arrchive','/api/quality',{method:'PUT',data:{quality:'saver'},headers});
+      assert.deepEqual((await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]),assigned);
+      await request('arrchive','/api/quality',{method:'PUT',data:{quality:'balanced'},headers});
+      console.log('EXISTING_TITLE_PROFILE_PRESERVED');
+    }
+    await run('docker',['restart',apps.get('arrchive').container]);
+    await until('Hub returns after restart',async()=>assert((await request('arrchive','/health')).ready));
+    assert.equal((await fetch(hub+'/api/status',{headers:{Cookie:cookie}})).status,401);
+    for(const {container}of apps.values()){
+      const logs=await run('docker',['logs',container]);
+      for(const secret of redactions)assert(!logs.stdout.includes(secret)&&!logs.stderr.includes(secret),'A generated credential occurred in a service log');
+    }
+    console.log('RESTART_AND_LOG_CREDENTIAL_CHECK_PASSED');
+  }catch(error){failure=error;}
+  let cleanupFailed=false;
+  for(const container of containers.reverse())try{await run('docker',['rm','-f',container]);}catch{cleanupFailed=true;}
+  for(const volume of volumes)try{await run('docker',['volume','rm',volume]);}catch{cleanupFailed=true;}
+  try{await run('docker',['network','rm',network]);}catch{cleanupFailed=true;}
+  if(cleanupFailed)failure=Error('Fixture cleanup incomplete; inspect only '+root);
+  else{assert(root.startsWith('/tmp/arrchive-single-package-'));fs.rmSync(root,{recursive:true,force:true});console.log('SINGLE_PACKAGE_CLEANUP_PASSED');}
+  account.password=null;
+  if(failure){let message=failure.message;for(const secret of redactions)message=message.split(secret).join('[redacted]');throw Error(message);}
+}
+main().catch(error=>{console.error(error.message);process.exitCode=1;});

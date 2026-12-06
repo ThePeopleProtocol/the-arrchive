@@ -71,9 +71,9 @@ async function main(){
   const instances=path.join(root,'instances');
   const storage=new AppStorage({execute,executeCapture,mountRoot:path.join(root,'mounts'),registryPath:path.join(root,'storage.json'),runtimeDir:root});
   agent=new SystemAppAdapter({appPackageRoot:instances,execute,executeCapture,storage,runtimeDir:root,sharedMountRoot:path.join(root,'shared-mounts'),routesPath:path.join(root,'routes.caddy')});
-  const pack=JSON.parse(fs.readFileSync(path.join(source,'.mos/packs.json'))).packs[0];
+  const pack=JSON.parse(fs.readFileSync(path.join(source,'tests/fixtures/legacy-packages/packs.json'))).packs[0];
   for(const entry of pack.applications){
-    const dir=entry.catalog==='mos'?path.join(mos,'apps',entry.package):path.join(source,'.mos',entry.package),manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
+    const dir=entry.catalog==='mos'?path.join(mos,'apps',entry.package):path.join(source,'tests/fixtures/legacy-packages',entry.package),manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
     const instanceId=crypto.randomUUID(),snapshot=path.join(instances,instanceId,'installed');fs.mkdirSync(snapshot,{recursive:true});
     for(const file of collectPackageFiles(dir,{manifest})){const target=path.join(snapshot,file.relativePath);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(file.absolutePath,target);}
     const serviceId=Object.keys(manifest.resources.services)[0];

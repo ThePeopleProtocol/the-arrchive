@@ -1,0 +1,360 @@
+{
+    "manifestVersion":  1,
+    "id":  "arrchive",
+    "name":  "The Arrchive",
+    "version":  "0.2.0",
+    "appVersion":  "0.2.0",
+    "minimumMosVersion":  "0.26.0",
+    "architectures":  [
+                          "amd64",
+                          "arm64"
+                      ],
+    "summary":  "Your personal streaming system: discover, request and watch films and series.",
+    "category":  "media",
+    "icon":  "icon.svg",
+    "catalog":  {
+                    "description":  "One personal streaming system, powered by Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and qBittorrent. Watch and request media, choose an understandable quality preset, and add your own authorised download sources. Advanced service settings remain available.",
+                    "tags":  [
+                                 "streaming",
+                                 "media",
+                                 "movies",
+                                 "series",
+                                 "jellyfin",
+                                 "seerr"
+                             ],
+                    "privacy":  {
+                                    "summary":  "Unreviewed community prototype. Media and viewing history stay on your server; metadata lookups and sources you configure contact external services. No sources or media are bundled."
+                                },
+                    "links":  {
+                                  "repository":  "https://github.com/ThePeopleProtocol/the-arrchive"
+                              }
+                },
+    "setup":  {
+                  "fields":  [
+                                 {
+                                     "id":  "adminName",
+                                     "type":  "email",
+                                     "label":  "Your app sign-in. Use this account for Arrchive and its included services.",
+                                     "required":  true,
+                                     "default":  "${owner.email}"
+                                 },
+                                 {
+                                     "id":  "radarrKey",
+                                     "type":  "password",
+                                     "label":  "Internal radarr integration key",
+                                     "required":  true,
+                                     "secret":  true,
+                                     "redactedLabel":  "Generated integration key",
+                                     "generated":  {
+                                                       "kind":  "random",
+                                                       "bytes":  16,
+                                                       "encoding":  "hex"
+                                                   }
+                                 },
+                                 {
+                                     "id":  "sonarrKey",
+                                     "type":  "password",
+                                     "label":  "Internal sonarr integration key",
+                                     "required":  true,
+                                     "secret":  true,
+                                     "redactedLabel":  "Generated integration key",
+                                     "generated":  {
+                                                       "kind":  "random",
+                                                       "bytes":  16,
+                                                       "encoding":  "hex"
+                                                   }
+                                 },
+                                 {
+                                     "id":  "prowlarrKey",
+                                     "type":  "password",
+                                     "label":  "Internal prowlarr integration key",
+                                     "required":  true,
+                                     "secret":  true,
+                                     "redactedLabel":  "Generated integration key",
+                                     "generated":  {
+                                                       "kind":  "random",
+                                                       "bytes":  16,
+                                                       "encoding":  "hex"
+                                                   }
+                                 },
+                                 {
+                                     "id":  "seerrKey",
+                                     "type":  "password",
+                                     "label":  "Internal seerr integration key",
+                                     "required":  true,
+                                     "secret":  true,
+                                     "redactedLabel":  "Generated integration key",
+                                     "generated":  {
+                                                       "kind":  "random",
+                                                       "bytes":  16,
+                                                       "encoding":  "hex"
+                                                   }
+                                 },
+                                 {
+                                     "id":  "qbittorrentKey",
+                                     "type":  "password",
+                                     "label":  "Internal qbittorrent integration key",
+                                     "required":  true,
+                                     "secret":  true,
+                                     "redactedLabel":  "Generated integration key",
+                                     "generated":  {
+                                                       "kind":  "random",
+                                                       "bytes":  21,
+                                                       "encoding":  "base64url"
+                                                   }
+                                 }
+                             ]
+              },
+    "account":  {
+                    "service":  "arrchive",
+                    "command":  [
+                                    "/usr/local/bin/mos-account"
+                                ],
+                    "username":  {
+                                     "field":  "adminName"
+                                 },
+                    "password":  {
+                                     "minLength":  8
+                                 }
+                },
+    "resources":  {
+                      "services":  {
+                                       "arrchive":  {
+                                                        "dockerfile":  "Dockerfile",
+                                                        "internalPort":  8088,
+                                                        "env":  {
+                                                                    "PUBLIC_HOST":  "${app.host}",
+                                                                    "PUBLIC_SCHEME":  "${app.scheme}",
+                                                                    "RADARR_KEY":  "${secret.radarrKey}",
+                                                                    "SONARR_KEY":  "${secret.sonarrKey}",
+                                                                    "PROWLARR_KEY":  "${secret.prowlarrKey}",
+                                                                    "SEERR_KEY":  "${secret.seerrKey}",
+                                                                    "QBITTORRENT_KEY":  "${secret.qbittorrentKey}"
+                                                                },
+                                                        "volumes":  [
+                                                                        "arrchive-config:/app/config"
+                                                                    ]
+                                                    },
+                                       "jellyfin":  {
+                                                        "dockerfile":  "Dockerfile.jellyfin",
+                                                        "internalPort":  8096,
+                                                        "volumes":  [
+                                                                        "jellyfin-config:/config",
+                                                                        "jellyfin-cache:/cache"
+                                                                    ]
+                                                    },
+                                       "seerr":  {
+                                                     "dockerfile":  "Dockerfile.seerr",
+                                                     "internalPort":  5055,
+                                                     "env":  {
+                                                                 "API_KEY":  "${secret.seerrKey}"
+                                                             },
+                                                     "volumes":  [
+                                                                     "seerr-config:/app/config"
+                                                                 ]
+                                                 },
+                                       "radarr":  {
+                                                      "dockerfile":  "Dockerfile.radarr",
+                                                      "internalPort":  7878,
+                                                      "env":  {
+                                                                  "PUID":  "1000",
+                                                                  "PGID":  "61000",
+                                                                  "UMASK":  "002",
+                                                                  "TZ":  "Etc/UTC",
+                                                                  "MOS_API_KEY":  "${secret.radarrKey}",
+                                                                  "MOS_ARR_KIND":  "radarr",
+                                                                  "MOS_ARR_PORT":  "7878",
+                                                                  "MOS_ARR_API_VERSION":  "3",
+                                                                  "MOS_QBT_URL":  "http://qbittorrent:8080",
+                                                                  "MOS_QBT_KEY_MATERIAL":  "${secret.qbittorrentKey}"
+                                                              },
+                                                      "volumes":  [
+                                                                      "radarr-config:/config"
+                                                                  ]
+                                                  },
+                                       "sonarr":  {
+                                                      "dockerfile":  "Dockerfile.sonarr",
+                                                      "internalPort":  8989,
+                                                      "env":  {
+                                                                  "PUID":  "1000",
+                                                                  "PGID":  "61000",
+                                                                  "UMASK":  "002",
+                                                                  "TZ":  "Etc/UTC",
+                                                                  "MOS_API_KEY":  "${secret.sonarrKey}",
+                                                                  "MOS_ARR_KIND":  "sonarr",
+                                                                  "MOS_ARR_PORT":  "8989",
+                                                                  "MOS_ARR_API_VERSION":  "3",
+                                                                  "MOS_QBT_URL":  "http://qbittorrent:8080",
+                                                                  "MOS_QBT_KEY_MATERIAL":  "${secret.qbittorrentKey}"
+                                                              },
+                                                      "volumes":  [
+                                                                      "sonarr-config:/config"
+                                                                  ]
+                                                  },
+                                       "prowlarr":  {
+                                                        "dockerfile":  "Dockerfile.prowlarr",
+                                                        "internalPort":  9696,
+                                                        "env":  {
+                                                                    "PUID":  "1000",
+                                                                    "PGID":  "61000",
+                                                                    "UMASK":  "002",
+                                                                    "TZ":  "Etc/UTC",
+                                                                    "MOS_API_KEY":  "${secret.prowlarrKey}",
+                                                                    "MOS_ARR_KIND":  "prowlarr",
+                                                                    "MOS_ARR_PORT":  "9696",
+                                                                    "MOS_ARR_API_VERSION":  "1",
+                                                                    "MOS_RADARR_URL":  "http://radarr:7878",
+                                                                    "MOS_RADARR_API_KEY":  "${secret.radarrKey}",
+                                                                    "MOS_SONARR_URL":  "http://sonarr:8989",
+                                                                    "MOS_SONARR_API_KEY":  "${secret.sonarrKey}"
+                                                                },
+                                                        "volumes":  [
+                                                                        "prowlarr-config:/config"
+                                                                    ]
+                                                    },
+                                       "qbittorrent":  {
+                                                           "dockerfile":  "Dockerfile.qbittorrent",
+                                                           "internalPort":  8080,
+                                                           "env":  {
+                                                                       "PUID":  "1000",
+                                                                       "PGID":  "61000",
+                                                                       "UMASK":  "002",
+                                                                       "TZ":  "Etc/UTC",
+                                                                       "MOS_API_KEY":  "${secret.qbittorrentKey}",
+                                                                       "WEBUI_PORT":  "8080",
+                                                                       "MOS_PUBLIC_HOST":  "${app.host}",
+                                                                       "MOS_ROUTE_SUFFIX":  "downloads"
+                                                                   },
+                                                           "volumes":  [
+                                                                           "qbittorrent-config:/config"
+                                                                       ]
+                                                       }
+                                   }
+                  },
+    "storage":  {
+                    "required":  true,
+                    "label":  "Drive for your media",
+                    "description":  "Downloads and libraries share this drive. MOS configuration backups do not include media files. Removing Arrchive keeps the files.",
+                    "folders":  [
+                                    {
+                                        "name":  "Media",
+                                        "service":  "radarr",
+                                        "path":  "/data",
+                                        "access":  "write",
+                                        "additionalMounts":  [
+                                                                 {
+                                                                     "service":  "sonarr",
+                                                                     "path":  "/data",
+                                                                     "access":  "write"
+                                                                 },
+                                                                 {
+                                                                     "service":  "qbittorrent",
+                                                                     "path":  "/data",
+                                                                     "access":  "write"
+                                                                 },
+                                                                 {
+                                                                     "service":  "jellyfin",
+                                                                     "path":  "/data",
+                                                                     "access":  "read"
+                                                                 },
+                                                                 {
+                                                                     "service":  "arrchive",
+                                                                     "path":  "/data",
+                                                                     "access":  "read"
+                                                                 }
+                                                             ]
+                                    }
+                                ]
+                },
+    "routes":  [
+                   {
+                       "host":  "arrchive",
+                       "service":  "arrchive"
+                   },
+                   {
+                       "host":  "arrchive-watch",
+                       "service":  "jellyfin"
+                   },
+                   {
+                       "host":  "arrchive-requests",
+                       "service":  "seerr"
+                   },
+                   {
+                       "host":  "arrchive-sources",
+                       "service":  "prowlarr"
+                   },
+                   {
+                       "host":  "arrchive-movies",
+                       "service":  "radarr"
+                   },
+                   {
+                       "host":  "arrchive-series",
+                       "service":  "sonarr"
+                   },
+                   {
+                       "host":  "arrchive-downloads",
+                       "service":  "qbittorrent"
+                   }
+               ],
+    "homepage":  {
+                     "group":  "Media",
+                     "name":  "The Arrchive",
+                     "description":  "Watch, discover and request your own media.",
+                     "icon":  "mdi-play-circle"
+                 },
+    "health":  {
+                   "type":  "http",
+                   "url":  "http://arrchive:8088/health"
+               },
+    "update":  {
+                   "backupRequired":  true,
+                   "downtime":  "brief",
+                   "rollback":  "not-guaranteed"
+               },
+    "onboarding":  {
+                       "title":  "Your personal streaming system",
+                       "summary":  "Sign in to Arrchive with the account you chose during installation.",
+                       "sections":  [
+                                        {
+                                            "id":  "start",
+                                            "type":  "steps",
+                                            "title":  "Watch and request",
+                                            "body":  "Open Arrchive. Watch opens Jellyfin; Discover opens Seerr. Choose Storage saver, Balanced or Blu-ray for new requests in Arrchive settings."
+                                        },
+                                        {
+                                            "id":  "sources",
+                                            "type":  "steps",
+                                            "title":  "Add your sources",
+                                            "body":  "Open Sources (Prowlarr) and add a source you are authorised to use. It is connected to both library managers automatically. No sources or media are bundled."
+                                        },
+                                        {
+                                            "id":  "advanced",
+                                            "type":  "steps",
+                                            "title":  "Advanced settings",
+                                            "body":  "Arrchive links to the included library managers and downloader. They use your chosen sign-in; most owners should not need to configure them."
+                                        },
+                                        {
+                                            "id":  "data",
+                                            "type":  "warning",
+                                            "title":  "Keep another copy",
+                                            "body":  "MOS backs up app configuration, not the media on your selected drive."
+                                        }
+                                    ]
+                   },
+    "packageFiles":  [
+                         "runtime.cjs",
+                         "server.cjs",
+                         "account.cjs",
+                         "web.html",
+                         "radarr-entrypoint.sh",
+                         "radarr-mos-reconcile",
+                         "sonarr-entrypoint.sh",
+                         "sonarr-mos-reconcile",
+                         "prowlarr-entrypoint.sh",
+                         "prowlarr-mos-reconcile",
+                         "qbittorrent-entrypoint.sh",
+                         "qbittorrent-mos-reconcile",
+                         "web.js",
+                         "web.css"
+                     ]
+}

@@ -1,5 +1,17 @@
 # Validation record
 
+## Current single-package prototype
+
+The 2026-12-06 architecture change follows the maintainer's response on MOS PR #377. The active catalog now contains one Arrchive app with seven services: the front page and the six included applications, including its own Jellyfin. Earlier independent-app and cross-app-storage results below are historical and do not establish native installation of this package.
+
+Fresh isolated Linux/Docker runs on the HP lab passed real-image builds, readiness, repeated administrator provisioning, front-page authentication, ordinary-user access with settings changes refused, all three quality presets in both managers, unchanged profile definitions, cross-container file visibility, source/library inode equality, kernel-enforced read-only Jellyfin access, hub restart with session invalidation, and checks for generated passwords/machine keys in the seven service logs.
+
+The generated-movie fixture passed Seerr request, Prowlarr source synchronization, automatic release selection, qBittorrent downloading, Radarr hardlink import, Jellyfin indexing and a 65,536-byte HTTP 206 stream. The generated-television fixture subsequently passed the corresponding Sonarr episode path, plus actual Chromium playback beyond two seconds. Its series retained its original assigned profile after another quality change. The final television run also passed the real front page's public Watch link, administrator sign-in, quality saving, mobile overflow and page-error checks. Both successful workflows removed their own containers, configuration volumes, network and temporary files.
+
+Testing caught and fixed restrictive temporary-folder group permissions in the harness, repeated Seerr login incorrectly resubmitting its already-configured hostname, and an inaccessible quality-control label. The installed Chrome executable failed to launch on this laptop; the final successful browser check used Playwright's bundled Chromium. Movie browser playback was not qualified in this round; its successful check was the API stream. Native MOS installation, routes, update and backup/restore of this new package have not been qualified.
+
+The `additionalMounts` manifest field is only a proposal in [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). No corresponding MOS contract code has been implemented. Minimum version 0.26.0 is a provisional guard, not an accepted or released platform version. Current MOS ignores unknown manifest fields, so overriding that guard would leave required mounts absent. Local manifest validation targets that hypothetical version and explicitly reports this limitation; its additional URL test compares Arrchive links with MOS's actual external-route rules. The isolated bind-mount harness is a test fixture, never an installer or a production workaround.
+
 ## Upstream MOS synchronization
 
 On 2026-12-05, the private fork merged upstream `staging` commit `c3d8397197fc0db686cde7f8a4a517fa268ffcad`, which replaces app cards with source-grouped rows and retains installed external apps with their publisher. The pack now uses the same shared disclosure row above its source's apps. The merge exposed source-panel clipping of the pack drawer; rendering that overlay through a document-level portal fixed its unreachable approval checkbox.

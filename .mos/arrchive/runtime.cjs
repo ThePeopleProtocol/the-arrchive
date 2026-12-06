@@ -1,0 +1,139 @@
+const fs=require('node:fs');
+const path=require('node:path');
+
+const configRoot=process.env.ARRCHIVE_CONFIG_DIR || '/app/config';
+const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878',sonarr:'http://sonarr:8989',prowlarr:'http://prowlarr:9696',qbittorrent:'http://qbittorrent:8080'};
+const presets={saver:'Arrchive Storage Saver',balanced:'Arrchive Balanced',bluray:'Arrchive Blu-ray'};
+class SetupError extends Error{constructor(kind,message){super(message);this.kind=kind;}}
+function read(name,fallback){try{return JSON.parse(fs.readFileSync(path.join(configRoot,name),'utf8'));}catch(error){if(error.code==='ENOENT')return fallback;throw error;}}
+function write(name,value){fs.mkdirSync(configRoot,{recursive:true});const target=path.join(configRoot,name);fs.writeFileSync(target+'.tmp',JSON.stringify(value)+'\n',{mode:0o600});fs.renameSync(target+'.tmp',target);}
+function settings(){return read('arrchive-settings.json',{quality:'balanced'});}
+function key(service){return process.env[service.toUpperCase()+'_KEY'];}
+async function request(service,route,{method='GET',data,token,headers={}}={}){
+  if(service==='jellyfin'){
+    token=token || read('arrchive-jellyfin-key.json',null)?.token;
+    headers={...headers,Authorization:'MediaBrowser Client="Arrchive", Device="Arrchive", DeviceId="arrchive-package", Version="0.2.0"'+(token?', Token="'+token+'"':'')};
+  }else if(service==='qbittorrent')headers={...headers,Authorization:'Bearer qbt_'+key(service)};
+  else headers={...headers,'X-Api-Key':key(service)};
+  const response=await fetch(endpoints[service]+route,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new SetupError('not-ready',service+' could not complete '+route.split('?')[0]+' (HTTP '+response.status+').');
+  const text=await response.text();try{return JSON.parse(text);}catch{return text;}
+}
+async function waitReady(){
+  const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
+  await Promise.all(Object.entries(probes).map(async([service,route])=>{
+    for(let attempt=0;;attempt++){
+      try{await request(service,route);return;}catch(error){if(attempt>=40)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
+    }
+  }));
+}
+async function login(username,password,{administrator=true}={}){
+  try{
+    const result=await request('jellyfin','/Users/AuthenticateByName',{method:'POST',data:{Username:username,Pw:password}});
+    if(administrator && !result.User?.Policy?.IsAdministrator)throw new SetupError('username-rejected','Use the Arrchive administrator account.');
+    return result;
+  }catch(error){if(error.kind==='username-rejected')throw error;throw new SetupError('password-rejected','Jellyfin did not accept this sign-in.');}
+}
+async function jellyfinAccount(account){
+  const info=await request('jellyfin','/System/Info/Public');
+  if(!info.StartupWizardCompleted){
+    await request('jellyfin','/Startup/Configuration',{method:'POST',data:{UICulture:'en-US',MetadataCountryCode:'US',PreferredMetadataLanguage:'en'}});
+    await request('jellyfin','/Startup/User');
+    await request('jellyfin','/Startup/User',{method:'POST',data:{Name:account.username,Password:account.password}});
+    await request('jellyfin','/Startup/RemoteAccess',{method:'POST',data:{EnableRemoteAccess:true,EnableAutomaticPortMapping:false}});
+    await request('jellyfin','/Startup/Complete',{method:'POST'});
+  }else if(read('arrchive-jellyfin-key.json',null)){
+    const users=await request('jellyfin','/Users');
+    const user=users.find(user=>user.Name===account.username && user.Policy?.IsAdministrator);
+    if(!user)throw new SetupError('username-rejected','The existing Arrchive administrator name must be kept.');
+    await request('jellyfin','/Users/Password?userId='+encodeURIComponent(user.Id),{method:'POST',data:{NewPw:account.password}});
+  }
+  const session=await login(account.username,account.password);
+  const keys=()=>request('jellyfin','/Auth/Keys',{token:session.AccessToken});
+  let list=await keys();list=Array.isArray(list)?list:list.Items;
+  let issued=list.find(item=>item.AppName==='Arrchive');
+  if(!issued){await request('jellyfin','/Auth/Keys?app=Arrchive',{method:'POST',token:session.AccessToken});list=await keys();issued=(Array.isArray(list)?list:list.Items).find(item=>item.AppName==='Arrchive');}
+  if(!issued?.AccessToken)throw new SetupError('not-ready','The player did not issue an integration key.');
+  write('arrchive-jellyfin-key.json',{token:issued.AccessToken});
+}
+async function managerAccounts(account){
+  for(const [service,version]of [['radarr',3],['sonarr',3],['prowlarr',1]]){
+    const host=await request(service,'/api/v'+version+'/config/host');
+    await request(service,'/api/v'+version+'/config/host',{method:'PUT',data:{...host,username:account.username,password:account.password,passwordConfirmation:account.password,authenticationMethod:'forms',authenticationRequired:'enabled',analyticsEnabled:false,updateAutomatically:false}});
+    const form=new URLSearchParams({username:account.username,password:account.password,rememberMe:'false'});
+    const result=await fetch(endpoints[service]+'/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form,redirect:'manual',signal:AbortSignal.timeout(15000)});
+    if(!result.headers.get('set-cookie') || result.headers.get('location')!=='/')throw new SetupError('not-ready',service+' did not confirm the app sign-in.');
+  }
+  const form=new URLSearchParams({json:JSON.stringify({web_ui_username:account.username,web_ui_password:account.password,bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:false,upnp:false,web_ui_upnp:false})});
+  const result=await fetch(endpoints.qbittorrent+'/api/v2/app/setPreferences',{method:'POST',headers:{Authorization:'Bearer qbt_'+key('qbittorrent'),'Content-Type':'application/x-www-form-urlencoded'},body:form,signal:AbortSignal.timeout(15000)});
+  if(!result.ok)throw new SetupError('not-ready','The downloader did not save its account.');
+  const check=await fetch(endpoints.qbittorrent+'/api/v2/auth/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:account.username,password:account.password}),signal:AbortSignal.timeout(15000)});
+  if(!check.ok || !check.headers.get('set-cookie'))throw new SetupError('not-ready','The downloader did not confirm its sign-in.');
+}
+async function libraries(){
+  let current=await request('jellyfin','/Library/VirtualFolders');
+  for(const [name,type,folder]of [['Movies','movies','/data/media/movies'],['Series','tvshows','/data/media/tv']]){
+    if(current.some(library=>library.Locations?.includes(folder)))continue;
+    if(current.some(library=>library.Name===name))await request('jellyfin','/Library/VirtualFolders/Paths?refreshLibrary=false',{method:'POST',data:{Name:name,PathInfo:{Path:folder}}});
+    else await request('jellyfin','/Library/VirtualFolders?'+new URLSearchParams({name,collectionType:type,refreshLibrary:'false'}),{method:'POST',data:{LibraryOptions:{EnableRealtimeMonitor:true,SaveLocalMetadata:false,SaveSubtitlesWithMedia:false,SaveLyricsWithMedia:false,SaveTrickplayWithMedia:false,PathInfos:[{Path:folder}]}}});
+    current=await request('jellyfin','/Library/VirtualFolders');
+  }
+}
+async function managerConnections(quality=settings().quality){
+  const profileName=presets[quality];
+  if(!profileName)throw new SetupError('failed','Choose one of the three quality presets.');
+  for(const service of ['radarr','sonarr']){
+    const profiles=await request(service,'/api/v3/qualityprofile');
+    const profile=profiles.find(item=>item.name===profileName);
+    const folder=service==='radarr'?'/data/media/movies':'/data/media/tv';
+    const roots=await request(service,'/api/v3/rootfolder');
+    if(!profile || !roots.some(item=>item.path===folder))throw new SetupError('not-ready','The media folders and quality profiles are still being prepared.');
+    const servers=await request('seerr','/api/v1/settings/'+service);
+    const current=servers.find(server=>server.name==='Arrchive '+service);
+    const endpoint=new URL(endpoints[service]);
+    const data={tags:[],is4k:false,isDefault:true,syncEnabled:true,preventSearch:false,tagRequests:false,overrideRule:[],...(service==='radarr'?{minimumAvailability:'released'}:{seriesType:'standard',animeSeriesType:'anime',enableSeasonFolders:true}),...current,name:'Arrchive '+service,hostname:endpoint.hostname,port:Number(endpoint.port),useSsl:false,baseUrl:'',apiKey:key(service),activeProfileId:profile.id,activeProfileName:profile.name,activeDirectory:folder};
+    delete data.id;
+    if(!current)await request('seerr','/api/v1/settings/'+service,{method:'POST',data});
+    else if(Object.keys(data).some(field=>JSON.stringify(current[field])!==JSON.stringify(data[field])))await request('seerr','/api/v1/settings/'+service+'/'+current.id,{method:'PUT',data});
+  }
+}
+async function discoveryAccount(account){
+  const endpoint=new URL(endpoints.jellyfin);
+  const configured=await request('seerr','/api/v1/settings/jellyfin').catch(()=>null);
+  await request('seerr','/api/v1/auth/jellyfin',{method:'POST',data:{username:account.username,password:account.password,email:account.email || account.username,serverType:2,...(!configured?.ip?{hostname:endpoint.hostname,port:Number(endpoint.port),useSsl:false,urlBase:''}:{})}});
+  await request('seerr','/api/v1/settings/jellyfin',{method:'POST',data:{ip:endpoint.hostname,port:Number(endpoint.port),useSsl:false,urlBase:'',externalHostname:publicUrls().watch}});
+  const synced=await request('seerr','/api/v1/settings/jellyfin/library/sync',{method:'POST',data:{}});
+  for(const library of synced.filter(item=>['Movies','Series'].includes(item.name)))await request('seerr','/api/v1/settings/jellyfin/library/'+encodeURIComponent(library.id),{method:'PUT',data:{enabled:true}});
+  await managerConnections();
+  await request('seerr','/api/v1/settings/initialize',{method:'POST',data:{}});
+}
+function publicUrls(){
+  const host=process.env.PUBLIC_HOST || 'arrchive.localhost';
+  const scheme=process.env.PUBLIC_SCHEME || 'http';
+  if(!/^[a-z0-9.-]+$/i.test(host) || !['http','https'].includes(scheme))throw new SetupError('failed','The app address is invalid.');
+  const dot=host.indexOf('.');
+  const first=dot<0?host:host.slice(0,dot),domain=dot<0?'':host.slice(dot);
+  return Object.fromEntries(['watch','requests','sources','movies','series','downloads'].map(suffix=>[suffix,scheme+'://'+first+'-'+suffix+domain+'/']));
+}
+async function reconcile(){
+  if(!read('arrchive-account.json',null))return;
+  await libraries();await managerConnections();
+}
+async function provision(account){
+  if(typeof account?.username!=='string' || typeof account.password!=='string' || account.password.length<8 || !/^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(account.username))throw new SetupError('password-rejected','Choose an email sign-in and a password of at least eight characters.');
+  await waitReady();
+  await jellyfinAccount(account);
+  await managerAccounts(account);
+  for(let attempt=0;;attempt++){
+    try{await libraries();await discoveryAccount(account);break;}
+    catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
+  }
+  write('arrchive-account.json',{username:account.username});
+}
+async function changeQuality(quality){
+  if(!Object.hasOwn(presets,quality))throw new SetupError('failed','Choose one of the three quality presets.');
+  const before=settings();
+  try{await managerConnections(quality);write('arrchive-settings.json',{...before,quality});}
+  catch(error){try{await managerConnections(before.quality);}catch{throw new SetupError('not-ready','Quality could not be saved or restored. Check the manager connections before requesting media.');}throw error;}
+}
+module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,presets};

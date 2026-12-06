@@ -15,7 +15,7 @@ const { execFileSync } = require('node:child_process');
 const officialPackageIds = fs.readdirSync(path.join(mosRoot, 'apps')).filter(id => fs.existsSync(path.join(mosRoot, 'apps', id, 'manifest.json')));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
 const source = { ...buildSourceRecord({repository: 'https://github.com/ThePeopleProtocol/the-arrchive'}), path: '.mos', revision };
-const platformVersion = process.env.MOS_PLATFORM_VERSION || '0.25.0';
+const platformVersion = process.env.MOS_PLATFORM_VERSION || '0.26.0';
 let failures = 0;
 const packages = [];
 for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true})) {
@@ -36,6 +36,7 @@ for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true
     if (errors.length) throw new Error(errors.join('\n  '));
     packages.push({manifest, packageId:manifest.id,namespacedPackageId:namespacedPackageId(source,manifest.id),packageDigest:digestAppPackage(packageDir),permissions:[],errors:[]});
     console.log(`${manifest.id} ${manifest.version}: valid external package (${digestAppPackage(packageDir)})`);
+    if(manifest.storage?.folders?.some(folder=>folder.additionalMounts?.length))console.warn('Draft storage extension: additionalMounts requires agreement and MOS implementation in issue #378. This validation does not qualify native installation.');
   } catch (error) {
     failures += 1;
     console.error(`${entry.name}:\n  ${error.message}`);
