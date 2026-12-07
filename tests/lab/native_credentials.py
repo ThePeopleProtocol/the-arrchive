@@ -1,6 +1,7 @@
 """Check generated test credentials on the disposable native installation; input is stdin only."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -9,20 +10,24 @@ if os.geteuid() != 0:
     raise SystemExit('Use the disposable Linux lab as root.')
 payload = json.load(sys.stdin)
 password = payload['password'].encode()
-packages = payload['packages']
-assert len(password) >= 20 and len(packages) == 6
+single_package = payload.get('singlePackage')
+packages = [single_package] if single_package else payload['packages']
+assert len(password) >= 20 and len(packages) == (1 if single_package else 6)
+containers = [(package, service) for package in packages for service in (['arrchive', 'jellyfin', 'seerr', 'radarr', 'sonarr', 'prowlarr', 'qbittorrent'] if single_package else [''])]
 logs, roots = [], {Path('/var/lib/mos/suite-manager'), Path('/var/lib/mos/app-packages')}
 keys = set()
-for package in packages:
-    assert package == 'jellyfin' or package.startswith('x-')
-    name = 'mos-app-' + package
+for package, service in containers:
+    assert package == 'jellyfin' or re.fullmatch(r'x-[a-f0-9]{8}-[a-z0-9-]+', package)
+    name = 'mos-app-' + package + ('-' + service if service else '')
     info = json.loads(subprocess.check_output(['docker', 'container', 'inspect', name]))[0]
     environment = dict(value.split('=', 1) for value in info['Config']['Env'])
     assert all(password not in value.encode() for value in environment.values()), 'Test password found in an app environment'
-    for key in ['MOS_API_KEY', 'API_KEY', 'MOS_RADARR_API_KEY', 'MOS_SONARR_API_KEY', 'MOS_QBT_KEY_MATERIAL']:
+    for key in ['MOS_API_KEY', 'API_KEY', 'MOS_RADARR_API_KEY', 'MOS_SONARR_API_KEY', 'MOS_QBT_KEY_MATERIAL', 'RADARR_KEY', 'SONARR_KEY', 'PROWLARR_KEY', 'SEERR_KEY', 'QBITTORRENT_KEY']:
         if environment.get(key):
             keys.add(environment[key].encode())
-    if package == 'jellyfin':
+    if single_package and service == 'arrchive':
+        keys.add(json.loads(subprocess.check_output(['docker', 'exec', name, 'cat', '/app/config/arrchive-jellyfin-key.json']))['token'].encode())
+    elif package == 'jellyfin':
         keys.add(subprocess.check_output(['docker', 'exec', name, 'cat', '/config/mos-api-key']).strip())
     result = subprocess.run(['docker', 'logs', name], capture_output=True, check=True)
     logs.append(result.stdout + result.stderr)
@@ -53,4 +58,4 @@ for root in roots:
                     assert password not in content, 'Plaintext test password found in managed app state'
                     overlap = content[-len(password):]
             files += 1
-print(json.dumps({'apps': len(packages), 'logs': len(logs), 'stateFiles': files, 'plaintextPasswordFound': False, 'machineKeyInLogs': False}))
+print(json.dumps({'apps': len(packages), 'services': len(containers), 'logs': len(logs), 'stateFiles': files, 'plaintextPasswordFound': False, 'machineKeyInLogs': False}))

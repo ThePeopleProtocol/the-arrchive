@@ -9,7 +9,8 @@ const media=selectedMedia();
 const execute=promisify(execFile);
 
 if(process.platform!=='linux'||process.getuid()!==0)throw Error('Use the disposable Linux lab as root.');
-const identities=JSON.parse(process.env.ARRCHIVE_NATIVE_PACKAGES||'null');
+const singlePackage=process.env.ARRCHIVE_NATIVE_SINGLE_PACKAGE;
+const identities=singlePackage?Object.fromEntries(['radarr','sonarr','qbittorrent','jellyfin','prowlarr','seerr'].map(id=>[id,singlePackage])):JSON.parse(process.env.ARRCHIVE_NATIVE_PACKAGES||'null');
 assert(identities&&process.env.MOS_SOURCE_ROOT,'Provide the installed package identities and MOS_SOURCE_ROOT.');
 const {digestAppPackage}=require(path.join(process.env.MOS_SOURCE_ROOT,'suite-manager/backend/src/apps/package-contracts.cjs'));
 const root=fs.mkdtempSync('/tmp/arrchive-native-workflow-');
@@ -62,7 +63,7 @@ async function cleanup(){
   for(const artifact of artifacts.filter(row=>['library-file','download-file'].includes(row.kind)))await attempt(()=>run('docker',['exec',apps.get(media.manager).container,'test','!','-e',artifact.path]));
   if(artifacts.some(artifact=>artifact.kind==='request'))await attempt(async()=>{
     const player=apps.get('jellyfin');
-    const token=(await run('docker',['exec',player.container,'cat','/config/mos-api-key'])).stdout.trim();redactions.push(token);
+    const token=player.secrets.apiKey;redactions.push(token);
     const headers={Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-workflow", Version="1", Token="${token}"`};
     const base=`http://${player.ip}:8096`;
     for(const id of new Set(artifacts.filter(row=>row.kind==='player-item').map(row=>row.parentId||row.id))){
@@ -87,19 +88,19 @@ async function main(){
   try{
     for(const [id,role]of Object.entries({radarr:'radarr',sonarr:'sonarr',qbittorrent:'downloader',jellyfin:'player',prowlarr:'indexers',seerr:'discovery'})){
       const packageId=identities[id];assert.match(packageId,/^(?:jellyfin|x-[a-f0-9]{8}-[a-z0-9-]+)$/);
-      const container='mos-app-'+packageId;
+      const container='mos-app-'+packageId+(singlePackage?'-'+id:'');
       const inspected=JSON.parse((await run('docker',['container','inspect',container])).stdout)[0];
       assert.equal(inspected.Config.Labels['mos.package'],packageId);
-      const candidates=fs.readdirSync('/var/lib/mos/app-packages').map(instance=>path.join('/var/lib/mos/app-packages',instance,'installed')).filter(dir=>fs.existsSync(path.join(dir,'manifest.json'))).filter(dir=>JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'))).id===id);
+      const candidates=fs.readdirSync('/var/lib/mos/app-packages').map(instance=>path.join('/var/lib/mos/app-packages',instance,'installed')).filter(dir=>fs.existsSync(path.join(dir,'manifest.json'))).filter(dir=>JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'))).id===(singlePackage?'arrchive':id));
       const snapshot=candidates.find(dir=>digestAppPackage(dir)===inspected.Config.Labels['mos.package-digest']);assert(snapshot,'No matching native snapshot for '+id);
       const manifest=JSON.parse(fs.readFileSync(path.join(snapshot,'manifest.json')));
       const env=Object.fromEntries(inspected.Config.Env.map(value=>{const split=value.indexOf('=');return[value.slice(0,split),value.slice(split+1)];}));
-      const key=id==='jellyfin'?(await run('docker',['exec',container,'cat','/config/mos-api-key'])).stdout.trim():id==='seerr'?env.API_KEY:env.MOS_API_KEY;
+      const key=id==='jellyfin'?(singlePackage?JSON.parse((await run('docker',['exec','mos-app-'+packageId+'-arrchive','cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token:(await run('docker',['exec',container,'cat','/config/mos-api-key'])).stdout.trim()):id==='seerr'?env.API_KEY:env.MOS_API_KEY;
       assert(key,'Missing machine key for '+id);
       if(key)redactions.push(key);
-      const service=Object.values(manifest.resources.services)[0];
+      const service=singlePackage?manifest.resources.services[id]:Object.values(manifest.resources.services)[0];
       const ip=inspected.NetworkSettings.Networks['mos-app-'+packageId]?.IPAddress;assert(ip);
-      apps.set(id,{role,manifest,container,ip,service,secrets:{apiKey:key}});
+      apps.set(id,{role,manifest,container,ip,service,secrets:{apiKey:key},...(singlePackage&&id==='jellyfin'?{apiKey:key,libraryRoot:'/data/media'}:{})});
     }
     const player=apps.get('jellyfin');
     const response=await fetch(`http://${player.ip}:8096/Items?Recursive=true&IncludeItemTypes=${media.type==='tv'?'Series':'Movie'}&Fields=ProviderIds`,{headers:{Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-workflow", Version="1", Token="${player.secrets.apiKey}"`},signal:AbortSignal.timeout(20000)});
@@ -111,15 +112,24 @@ async function main(){
     const existingRequests=await request('seerr','/api/v1/request?take=100&skip=0');
     assert(!existingRequests.results.some(row=>row.media?.tmdbId===media.tmdbId&&row.type===media.type),'Refuse to replace an existing request');
     const previousHashes=new Set((await request('qbittorrent','/api/v2/torrents/info')).map(row=>row.hash));
-    const checks=await workflow({apps,root,run,request,until,redactions,onArtifact:async artifact=>{
+    let importMode='hardlink';
+    if(singlePackage){
+      const inspected=JSON.parse((await run('docker',['inspect',apps.get(media.manager).container])).stdout)[0];
+      const source=inspected.Mounts.find(mount=>mount.Destination==='/data')?.Source;assert(source);
+      const fileSystem=(await run('findmnt',['-n','-o','FSTYPE','--target',source])).stdout.trim();
+      if(fileSystem==='exfat')importMode='copy';
+    }
+    const browserRequired=process.env.ARRCHIVE_BROWSER!=='0';
+    const checks=await workflow({apps,root,run,request,until,redactions,importMode,onArtifact:async artifact=>{
       if(artifact.kind==='torrent')assert(!previousHashes.has(artifact.hash),'Refuse to touch an existing torrent');
       await remember(artifact);
     },verifyPlayback:async({itemId})=>{
+      if(!browserRequired)return;
       fs.writeFileSync(path.join(root,'browser.json'),JSON.stringify({itemId}),{mode:0o644});
       console.log('BROWSER_READY '+JSON.stringify({root,itemId}));
       await until('Native imported movie plays in the browser',async()=>assert(fs.existsSync(path.join(root,'browser-passed'))),300000);
     }});
-    console.log(JSON.stringify({checks:[...checks,'native-browser-playback']}));
+    console.log(JSON.stringify({checks:[...checks,...(browserRequired?['native-browser-playback']:[])]}));
   }catch(error){failure=error;}
   try{await cleanup();console.log('NATIVE_FIXTURE_CLEANUP_PASSED');}catch(error){failure=error;}
   if(failure){let message=failure.message;for(const secret of redactions)message=message.split(secret).join('[redacted]');throw Error(message);}

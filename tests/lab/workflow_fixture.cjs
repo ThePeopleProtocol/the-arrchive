@@ -14,7 +14,8 @@ function bencode(value){
   return Buffer.concat([Buffer.from('d'),...Object.keys(value).sort().flatMap(key=>[bencode(key),bencode(value[key])]),Buffer.from('e')]);
 }
 
-module.exports=async function workflow({apps,root,run,request,until,redactions,onArtifact=async()=>{},verifyPlayback=async()=>{}}){
+module.exports=async function workflow({apps,root,run,request,until,redactions,importMode='hardlink',onArtifact=async()=>{},verifyPlayback=async()=>{}}){
+  assert(['hardlink','copy'].includes(importMode));
   const address=process.env.FIXTURE_BIND_ADDRESS;
   assert(net.isIPv4(address),'Set FIXTURE_BIND_ADDRESS to the disposable lab private IPv4 address');
   assert(/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address),'The fixture must bind a private address');
@@ -88,9 +89,16 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,o
     await onArtifact({kind:'download-file',path:downloadedPath});
     assert(downloadedPath.startsWith('/data/downloads/torrents/'+media.category+'/'),'Unexpected managed download path: '+downloadedPath);
     const original=await inode(downloadedPath),library=await inode(mediaFile.path);
-    assert.equal(original,library,'Import must preserve the torrent source as a hardlink');
-    assert(Number(library.split(':')[2])>=2);
-    console.log('WORKFLOW_HARDLINK_IMPORT_COMPLETED');
+    if(importMode==='hardlink'){
+      assert.equal(original,library,'Import must preserve the torrent source as a hardlink');
+      assert(Number(library.split(':')[2])>=2);
+      console.log('WORKFLOW_HARDLINK_IMPORT_COMPLETED');
+    }else{
+      assert.notEqual(original.split(':').slice(0,2).join(':'),library.split(':').slice(0,2).join(':'));
+      const checksum=async target=>(await run('docker',['exec',manager.container,'sha256sum',target])).stdout.split(/\s/)[0];
+      assert.equal(await checksum(downloadedPath),await checksum(mediaFile.path),'Copied import must preserve the complete downloaded file');
+      console.log('WORKFLOW_COPY_IMPORT_COMPLETED');
+    }
     const key=player.apiKey || (await run('docker',['exec',player.container,'cat','/config/mos-api-key'])).stdout.trim();redactions.push(key);
     const playerBase=`http://${player.ip}:8096`,headers={Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-workflow", Version="1", Token="${key}"`};
     const refreshed=await fetch(playerBase+'/Library/Refresh',{method:'POST',headers,signal:AbortSignal.timeout(20000)});assert(refreshed.ok,'Jellyfin library refresh returned '+refreshed.status);
@@ -102,6 +110,6 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,o
     assert.equal(stream.status,206);assert.equal((await stream.arrayBuffer()).byteLength,65536);
     console.log('WORKFLOW_PLAYBACK_STREAM_VERIFIED');
     await verifyPlayback({itemId:item.Id});
-    return ['seerr-'+media.type+'-request',...(automatic?['prowlarr-source-sync','automatic-release-selection']:['explicit-fixture-torrent-add']),'qbittorrent-download','automatic-'+media.manager+'-import','hardlinked-library-file','jellyfin-library-index','jellyfin-byte-range-stream'];
+    return ['seerr-'+media.type+'-request',...(automatic?['prowlarr-source-sync','automatic-release-selection']:['explicit-fixture-torrent-add']),'qbittorrent-download','automatic-'+media.manager+'-import',importMode==='hardlink'?'hardlinked-library-file':'verified-copied-library-file','jellyfin-library-index','jellyfin-byte-range-stream'];
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 };
