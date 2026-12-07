@@ -8,7 +8,7 @@ The primary route opens the front page. Suffix routes `-watch`, `-requests`, `-s
 
 The proposed `Media` folder is mounted at `/data` in Radarr, Sonarr and qBittorrent with write access, and in Jellyfin and the front page with read-only access. Downloads use `/data/downloads/torrents/{movies,tv}`; libraries use `/data/media/{movies,tv}`. The single filesystem permits hardlink imports. Service configuration and Jellyfin cache use separate named volumes; media files are not configuration volumes.
 
-`additionalMounts` is an unapproved proposal in MOS issue #378. The provisional minimum version 0.26.0 blocks current MOS installations. No platform implementation or fallback host mount is shipped. The lab harness mounts only its own temporary directory to test the package independently of that proposal. The front-page health endpoint also refuses readiness if its media mount is absent.
+`additionalMounts` was accepted in principle in MOS issue #378 and targets the unreleased MOS 0.25.0 alongside writable folders. The minimum-version guard blocks earlier MOS installations. No platform implementation or fallback host mount is shipped. The lab harness mounts only its own temporary directory to test the package independently of that proposal. The front-page health endpoint also refuses readiness if its media mount is absent.
 
 ## Accounts and keys
 
