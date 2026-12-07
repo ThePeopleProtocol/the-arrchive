@@ -1,15 +1,16 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {execFileSync}=require('node:child_process');
-if(process.platform!=='linux'||process.getuid()!==0)throw Error('Use the disposable MOS lab as root.');
+const stateDir='/var/lib/mos/suite-manager';
+if(process.platform!=='linux'||process.getuid()!==fs.statSync(stateDir).uid)throw Error('Run as the disposable lab Suite Manager user, which owns its state directory.');
 const mos=process.env.MOS_SOURCE_ROOT;
 if(!mos||!process.env.ARRCHIVE_SOURCE_ROOT)throw Error('Set MOS_SOURCE_ROOT and ARRCHIVE_SOURCE_ROOT explicitly.');
 const sourceRoot=path.resolve(process.env.ARRCHIVE_SOURCE_ROOT);
-const revision=execFileSync('git',['rev-parse','HEAD'],{cwd:sourceRoot,encoding:'utf8'}).trim();
+if(execFileSync('git',['-c','safe.directory='+sourceRoot,'status','--porcelain','--','.mos/arrchive'],{cwd:sourceRoot,encoding:'utf8'}).trim())throw Error('Commit the package locally before staging a native candidate.');
+const revision=execFileSync('git',['-c','safe.directory='+sourceRoot,'rev-parse','HEAD'],{cwd:sourceRoot,encoding:'utf8'}).trim();
 const {createServices}=require(path.join(mos,'suite-manager/backend/src/server/services.cjs'));
 const {ExternalSourceClient}=require(path.join(mos,'suite-manager/backend/src/apps/external-source-client.cjs'));
 const {createCandidateDir,releaseCandidateDir}=require(path.join(mos,'suite-manager/backend/src/apps/candidate-storage.cjs'));
-const stateDir='/var/lib/mos/suite-manager';
 const services=createServices({stateDir});
 const directory=createCandidateDir(stateDir,'local-arrchive-');
 async function main(){

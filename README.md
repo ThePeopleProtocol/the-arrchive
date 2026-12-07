@@ -8,7 +8,7 @@ Install one MOS app, choose your drive and app sign-in, then use **Watch** for J
 
 This branch replaces the earlier six-app pack with one multi-container package under `.mos/arrchive/`. It includes its own Jellyfin and a small front page for navigation, source status and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
 
-**This is a prototype, not yet a native-installable release.** MOS needs a small extension allowing several services in the same package to mount one app-owned drive folder. The manifest contains the proposed `additionalMounts` field from [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378); its spelling, semantics and release version have not been agreed. The provisional `minimumMosVersion: 0.26.0` prevents installation on the current lab build and is not a claim that MOS has released or accepted this interface. Bypassing that version guard would not make these mounts work.
+**This is a prototype, not a qualified native release.** An unpublished local MOS implementation now supports the proposed `additionalMounts` field from [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). Real installation testing verified the shared mounts but found a blocker in MOS's NTFS folder permissions: the writer services cannot write to the selected lab folder. The provisional `minimumMosVersion: 0.26.0` names the local lab build, not an accepted or published MOS release. Do not bypass it on official MOS. See the [validation record](docs/VALIDATION.md) for the exact limits.
 
 The maintainer recommended this architecture in [the earlier review](https://github.com/rpuls/my-own-suite/pull/377#issuecomment-7462987331). Cross-app storage grants and an app-pack coordinator are no longer required. The old recipes are retained only as test fixtures under `tests/fixtures/legacy-packages/`, outside this branch's catalog.
 
@@ -26,7 +26,7 @@ There are no bundled sources, memberships or media. Configuration backups do not
 
 Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a MOS checkout and run `npm run check`. Its target defaults to the provisional `MOS_PLATFORM_VERSION=0.26.0`. This checks current package rules against a hypothetical target version; it does not implement or qualify the proposed storage extension.
 
-`tests/lab/single_package.cjs` builds the seven service images and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native MOS installation remains blocked on the agreed storage contract. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
+`tests/lab/single_package.cjs` builds the seven service images with MOS-like restrictive source-file permissions and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native end-to-end qualification remains blocked on MOS's NTFS permission policy. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
 
 ## Future connections
 

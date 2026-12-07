@@ -36,7 +36,7 @@ for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true
     if (errors.length) throw new Error(errors.join('\n  '));
     packages.push({manifest, packageId:manifest.id,namespacedPackageId:namespacedPackageId(source,manifest.id),packageDigest:digestAppPackage(packageDir),permissions:[],errors:[]});
     console.log(`${manifest.id} ${manifest.version}: valid external package (${digestAppPackage(packageDir)})`);
-    if(manifest.storage?.folders?.some(folder=>folder.additionalMounts?.length))console.warn('Draft storage extension: additionalMounts requires agreement and MOS implementation in issue #378. This validation does not qualify native installation.');
+    if(manifest.storage?.folders?.some(folder=>folder.additionalMounts?.length))console.warn('Draft storage extension: additionalMounts remains a proposed MOS contract (#378). Schema validation does not qualify native installation or filesystem permissions.');
   } catch (error) {
     failures += 1;
     console.error(`${entry.name}:\n  ${error.message}`);
