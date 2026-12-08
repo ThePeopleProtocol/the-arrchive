@@ -11,11 +11,11 @@ function send(response,status,data){response.writeHead(status,{'Content-Type':'a
 async function body(request){let text='';for await(const chunk of request){text+=chunk;if(Buffer.byteLength(text)>4096)throw Error('Request too large');}return JSON.parse(text);}
 function session(request){const token=request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('arrchive_session='))?.slice(17);const found=sessions.get(token);return found?.expires>Date.now()?found:null;}
 function cookie(token,expired=false){return 'arrchive_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
-async function health(){
+async function runtimeHealth(){
   const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
     try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
   }));
-  const storage=runtime.mediaStorageAvailable();
+  const storage=fs.existsSync('/data');
   return {ready:storage && states.every(([,ready])=>ready),services:Object.fromEntries(states),storage};
 }
 const server=http.createServer(async(request,response)=>{
@@ -24,7 +24,7 @@ const server=http.createServer(async(request,response)=>{
   response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
   try{
     const url=new URL(request.url,'http://localhost');
-    if(request.method==='GET' && url.pathname==='/health'){const status=await health();send(response,status.ready?200:503,status);return;}
+    if(request.method==='GET' && url.pathname==='/health'){const status=await runtimeHealth();send(response,status.ready?200:503,status);return;}
     if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
     if(request.method==='GET' && ['/', '/web.js','/web.css'].includes(url.pathname)){
       const file=url.pathname==='/'?'web.html':url.pathname.slice(1);
@@ -63,9 +63,9 @@ const server=http.createServer(async(request,response)=>{
       const token=request.headers.cookie?.match(/(?:^|;\s*)arrchive_session=([^;]+)/)?.[1];sessions.delete(token);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
     }
     if(request.method==='GET' && url.pathname==='/api/status'){
-      const status=await health();let sources=null;
+      const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null;
       if(signedIn.administrator)try{sources=(await runtime.request('prowlarr','/api/v1/indexer')).length;}catch{}
-      send(response,200,{...status,canManage:signedIn.administrator,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
     }
     if(request.method==='PUT' && url.pathname==='/api/quality'){
       if(!signedIn.administrator){send(response,403,{error:'Only the Arrchive administrator can change request quality.'});return;}
