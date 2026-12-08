@@ -16,6 +16,12 @@ For an already installed single package, `native_workflow.cjs` accepts `ARRCHIVE
 
 `native_credentials.py` also accepts `{"password":"<generated-test-password>","singlePackage":"<namespaced-id>"}` on stdin to scan all seven installed services, their configuration volumes, installed snapshots and Suite Manager state. It checks the generated password against environments, logs and state, and machine keys against logs. Only counts and pass/fail facts are printed; media and encrypted backup contents remain outside the scan.
 
+`native_update.cjs` prepares an unpublished, locally committed update through MOS's native candidate gate and update transaction. Run it as the Suite Manager service user with explicit `MOS_SOURCE_ROOT`, `ARRCHIVE_SOURCE_ROOT` and `ARRCHIVE_NATIVE_SINGLE_PACKAGE`. The original source must be registered and active; source-removal restrictions are not bypassed. It verifies the instance, configuration/secret fingerprint and media placement after updating. Take and validate a native lab backup first.
+
+Set `ARRCHIVE_BROWSER_REQUEST=1` on `native_workflow.cjs` to request media through Seerr's owner page instead of its machine-key API. `REQUEST_READY` supplies the fixture identity and scratch directory; the browser must sign in and submit that exact request. The harness observes the resulting real request and stops on a `request-browser-failed` marker. Browser playback still uses the separate `BROWSER_READY` handshake. Television cleanup tracks and checks the parent series as well as the episode; fixtures refuse to overwrite existing media.
+
+`restore_root.cjs` tests a MOS checkout's real Restic directory restoration on the disposable Linux lab. It creates its own small repository and non-root-owned source, verifies root ownership, setgid mode, extended attribute and timestamp, and tests writing as that owner after restoration. It removes its own repository and temporary directories. `attach_drives.cjs` is strictly lab fixture infrastructure: a root-owned `/etc/mos-lab/` configuration lists disk images on the unlocked lab vault. It attaches loop devices and lets MOS perform all mounting and app access; it ships no production storage fallback.
+
 ## Historical independent-app checks
 
 The following instructions concern the retired six-app prototype. Its source recipes and pack definition now live under `tests/fixtures/legacy-packages/`, outside the active catalog. They establish earlier evidence, not current single-package qualification.

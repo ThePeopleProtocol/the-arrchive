@@ -14,7 +14,7 @@ function bencode(value){
   return Buffer.concat([Buffer.from('d'),...Object.keys(value).sort().flatMap(key=>[bencode(key),bencode(value[key])]),Buffer.from('e')]);
 }
 
-module.exports=async function workflow({apps,root,run,request,until,redactions,importMode='hardlink',onArtifact=async()=>{},verifyPlayback=async()=>{}}){
+module.exports=async function workflow({apps,root,run,request,until,redactions,importMode='hardlink',submitRequest=null,onArtifact=async()=>{},verifyPlayback=async()=>{}}){
   assert(['hardlink','copy'].includes(importMode));
   const address=process.env.FIXTURE_BIND_ADDRESS;
   assert(net.isIPv4(address),'Set FIXTURE_BIND_ADDRESS to the disposable lab private IPv4 address');
@@ -65,7 +65,7 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
       await until('Prowlarr synchronizes the generated source',async()=>assert((await request(media.manager,'/api/v3/indexer')).some(row=>row.name.startsWith(indexer.name))));
       console.log('WORKFLOW_INDEXER_SYNCHRONIZED');
     }
-    const createdRequest=await request('seerr','/api/v1/request',{method:'POST',data:{mediaType:media.type,mediaId:media.tmdbId,is4k:false,...(media.type==='tv'?{seasons:[1]}:{})}});
+    const createdRequest=submitRequest?await submitRequest(media):await request('seerr','/api/v1/request',{method:'POST',data:{mediaType:media.type,mediaId:media.tmdbId,is4k:false,...(media.type==='tv'?{seasons:[1]}:{})}});
     await onArtifact({kind:'request',id:createdRequest.id,mediaId:createdRequest.media?.id});
     const entry=await until('Seerr request reaches '+media.manager,async()=>{const found=(await request(media.manager,'/api/v3/'+media.collection)).find(row=>matches(row,media));assert(found);return found;});
     await onArtifact({kind:'library-entry',id:entry.id});
@@ -105,7 +105,14 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
     const readerRoot=player.libraryRoot || Object.values(player.manifest.integrations).find(slot=>slot.apply.kind==='shared-storage').apply.path;
     const playerPath=path.posix.join(readerRoot,path.posix.relative('/data/media',mediaFile.path));
     const item=await until('Jellyfin indexes imported media',async()=>{const response=await fetch(playerBase+'/Items?Recursive=true&IncludeItemTypes='+media.itemType+'&Fields=Path,MediaSources',{headers,signal:AbortSignal.timeout(20000)});assert(response.ok);const data=await response.json();const found=data.Items.find(row=>row.Path===playerPath);assert(found);return found;},180000);
-    await onArtifact({kind:'player-item',id:item.Id,...(media.type==='tv'?{parentId:item.SeriesId}:{})});
+    let parentId=item.SeriesId;
+    if(media.type==='tv'&&!parentId){
+      const response=await fetch(playerBase+'/Items?Recursive=true&IncludeItemTypes=Series&Fields=Path,ProviderIds',{headers,signal:AbortSignal.timeout(20000)});assert(response.ok);
+      const seriesPath=path.posix.join(readerRoot,path.posix.relative('/data/media',entry.path));
+      parentId=(await response.json()).Items.find(row=>row.Path===seriesPath)?.Id;
+      assert(parentId,'The generated episode must have a tracked series for cleanup');
+    }
+    await onArtifact({kind:'player-item',id:item.Id,...(media.type==='tv'?{parentId}:{})});
     const stream=await fetch(playerBase+`/Videos/${item.Id}/stream?static=true`,{headers:{...headers,Range:'bytes=0-65535'},signal:AbortSignal.timeout(30000)});
     assert.equal(stream.status,206);assert.equal((await stream.arrayBuffer()).byteLength,65536);
     console.log('WORKFLOW_PLAYBACK_STREAM_VERIFIED');

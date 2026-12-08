@@ -8,7 +8,7 @@ Install one MOS app, choose your drive and app sign-in, then use **Watch** for J
 
 This branch replaces the earlier six-app pack with one multi-container package under `.mos/arrchive/`. It includes its own Jellyfin and a small front page for navigation, source status and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
 
-**This is a prototype, not a qualified native release.** An unpublished local MOS implementation supports the `additionalMounts` amendment accepted in principle in [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). Real installation testing verified the shared mounts but found a blocker in MOS's NTFS folder permissions: the writer services cannot write to the selected lab folder. The maintainer requested `minimumMosVersion: 0.25.0`, alongside writable folders; that support is not released yet. Do not bypass the guard on official MOS. See the [validation record](docs/VALIDATION.md) for the exact limits.
+**This is a prototype, not a public release.** An unpublished local MOS implementation supports the `additionalMounts` amendment accepted in principle in [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). Native exFAT installation, updates, recovery, reboot and generated-media browser workflows have passed on the HP lab. NTFS remains blocked by folder permissions, and the supporting MOS changes have not been released. The maintainer requested `minimumMosVersion: 0.25.0`, alongside writable folders. Do not bypass the guard on official MOS. See the [validation record](docs/VALIDATION.md) for the exact limits, including the separately fixed MOS recovery bug.
 
 The maintainer recommended this architecture in [the earlier review](https://github.com/rpuls/my-own-suite/pull/377#issuecomment-7462987331). Cross-app storage grants and an app-pack coordinator are no longer required. The old recipes are retained only as test fixtures under `tests/fixtures/legacy-packages/`, outside this branch's catalog.
 
@@ -21,6 +21,16 @@ The maintainer recommended this architecture in [the earlier review](https://git
 - **Advanced settings:** Radarr, Sonarr and qBittorrent remain accessible by their own names.
 
 There are no bundled sources, memberships or media. Configuration backups do not include media files on the selected drive.
+
+## Trying a prepared lab installation
+
+1. In MOS, open the app's menu, choose **Settings → Set a new password**, and choose your app password. This updates the included services together; the MOS owner password authorizes the change.
+2. Open **Watch** and **Discover & request**, using the app email shown in MOS and the password you just chose. An empty library is expected.
+3. Keep **Balanced (1080p)** or choose another request-quality preset on the front page.
+4. Open **Manage sources in Prowlarr** with that same app sign-in to add your own source. No provider or credentials are selected for you.
+5. Request a movie or choose a season in Seerr, then watch it in Jellyfin once it is available. Advanced manager settings remain optional.
+
+An unpublished lab snapshot is installed already; adding the public development source does not install these unpublished fixes. The lab uses a 64 GiB exFAT disk image, with a separate backup image, rather than a physical USB media drive.
 
 ## Development and testing
 

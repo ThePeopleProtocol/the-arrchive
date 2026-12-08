@@ -19,7 +19,7 @@ const run=(file,args,options={})=>execute(file,args,{timeout:options.timeout||60
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(description,check,timeout=180000){
   const deadline=Date.now()+timeout;let last;
-  do{try{return await check();}catch(error){last=error;await pause(1000);}}while(Date.now()<deadline);
+  do{try{return await check();}catch(error){if(error.terminal)throw error;last=error;await pause(1000);}}while(Date.now()<deadline);
   throw Error(description+': '+(last?.message||'not ready'));
 }
 async function request(id,route,{method='GET',data}={}){
@@ -72,9 +72,9 @@ async function cleanup(){
     }
     assert((await fetch(base+'/Library/Refresh',{method:'POST',headers,signal:AbortSignal.timeout(20000)})).ok);
     await until('Generated film removed from the player library',async()=>{
-      const response=await fetch(base+'/Items?Recursive=true&IncludeItemTypes='+media.itemType,{headers,signal:AbortSignal.timeout(20000)});assert(response.ok);
+      const response=await fetch(base+'/Items?Recursive=true&IncludeItemTypes='+(media.type==='tv'?'Series,Episode':media.itemType),{headers,signal:AbortSignal.timeout(20000)});assert(response.ok);
       const items=(await response.json()).Items;
-      for(const artifact of artifacts.filter(row=>row.kind==='player-item'))assert(!items.some(row=>row.Id===artifact.id));
+      for(const artifact of artifacts.filter(row=>row.kind==='player-item'))assert(!items.some(row=>row.Id===artifact.id||row.Id===artifact.parentId));
     });
     const info=(await request('seerr','/api/v1/'+media.type+'/'+media.tmdbId)).mediaInfo;
     if(info)await request('seerr','/api/v1/media/'+info.id,{method:'DELETE'});
@@ -120,16 +120,29 @@ async function main(){
       if(fileSystem==='exfat')importMode='copy';
     }
     const browserRequired=process.env.ARRCHIVE_BROWSER!=='0';
-    const checks=await workflow({apps,root,run,request,until,redactions,importMode,onArtifact:async artifact=>{
+    const submitRequest=process.env.ARRCHIVE_BROWSER_REQUEST==='1'?async media=>{
+      console.log('REQUEST_READY '+JSON.stringify({root,type:media.type,tmdbId:media.tmdbId}));
+      return until('Request submitted through the native Seerr browser',async()=>{
+        const rows=await request('seerr','/api/v1/request?take=100&skip=0');
+        const found=rows.results.find(row=>row.media?.tmdbId===media.tmdbId&&row.type===media.type);
+        if(found)return found;
+        if(fs.existsSync(path.join(root,'request-browser-failed')))throw Object.assign(Error('Browser request failed'),{terminal:true});
+        assert(found);
+      },180000);
+    }:null;
+    const checks=await workflow({apps,root,run,request,until,redactions,importMode,submitRequest,onArtifact:async artifact=>{
       if(artifact.kind==='torrent')assert(!previousHashes.has(artifact.hash),'Refuse to touch an existing torrent');
       await remember(artifact);
     },verifyPlayback:async({itemId})=>{
       if(!browserRequired)return;
       fs.writeFileSync(path.join(root,'browser.json'),JSON.stringify({itemId}),{mode:0o644});
       console.log('BROWSER_READY '+JSON.stringify({root,itemId}));
-      await until('Native imported movie plays in the browser',async()=>assert(fs.existsSync(path.join(root,'browser-passed'))),300000);
+      await until('Native imported media plays in the browser',async()=>{
+        if(fs.existsSync(path.join(root,'browser-failed')))throw Object.assign(Error('Browser verification failed'),{terminal:true});
+        assert(fs.existsSync(path.join(root,'browser-passed')));
+      },300000);
     }});
-    console.log(JSON.stringify({checks:[...checks,...(browserRequired?['native-browser-playback']:[])]}));
+    console.log(JSON.stringify({checks:[...checks,...(submitRequest?['native-browser-request']:[]),...(browserRequired?['native-browser-playback']:[])]}));
   }catch(error){failure=error;}
   try{await cleanup();console.log('NATIVE_FIXTURE_CLEANUP_PASSED');}catch(error){failure=error;}
   if(failure){let message=failure.message;for(const secret of redactions)message=message.split(secret).join('[redacted]');throw Error(message);}
