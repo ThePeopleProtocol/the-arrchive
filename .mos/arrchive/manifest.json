@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.2.5",
-    "appVersion":  "0.2.5",
+    "version":  "0.2.6",
+    "appVersion":  "0.2.6",
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
                           "amd64",

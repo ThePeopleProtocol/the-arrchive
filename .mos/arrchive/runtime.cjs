@@ -12,6 +12,10 @@ function key(service){return process.env[service.toUpperCase()+'_KEY'];}
 function mediaStorageAvailable(){
   try{fs.accessSync('/data',fs.constants.R_OK|fs.constants.X_OK);fs.readdirSync('/data');return true;}catch{return false;}
 }
+function requireWritableConfiguration(){
+  try{fs.accessSync(configRoot,fs.constants.R_OK|fs.constants.W_OK|fs.constants.X_OK);}
+  catch{throw new SetupError('failed','The app cannot save its settings. Check its installation or restore in MOS before retrying.');}
+}
 async function request(service,route,{method='GET',data,token,headers={}}={}){
   if(service==='jellyfin'){
     token=token || read('arrchive-jellyfin-key.json',null)?.token;
@@ -125,6 +129,7 @@ async function reconcile(){
 async function provision(account){
   if(typeof account?.username!=='string' || typeof account.password!=='string' || account.password.length<8 || !/^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(account.username))throw new SetupError('password-rejected','Choose an email sign-in and a password of at least eight characters.');
   if(!mediaStorageAvailable())throw new SetupError('failed','The selected media folder cannot be read. Check the drive and its permissions in MOS before retrying setup.');
+  requireWritableConfiguration();
   await waitReady();
   await jellyfinAccount(account);
   await managerAccounts(account);
@@ -136,6 +141,7 @@ async function provision(account){
 }
 async function changeQuality(quality){
   if(!Object.hasOwn(presets,quality))throw new SetupError('failed','Choose one of the three quality presets.');
+  requireWritableConfiguration();
   const before=settings();
   try{await managerConnections(quality);write('arrchive-settings.json',{...before,quality});}
   catch(error){try{await managerConnections(before.quality);}catch{throw new SetupError('not-ready','Quality could not be saved or restored. Check the manager connections before requesting media.');}throw error;}
