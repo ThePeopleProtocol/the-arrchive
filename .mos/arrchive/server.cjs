@@ -15,7 +15,8 @@ async function health(){
   const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
     try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
   }));
-  return {ready:fs.existsSync('/data') && states.every(([,ready])=>ready),services:Object.fromEntries(states),storage:fs.existsSync('/data')};
+  const storage=runtime.mediaStorageAvailable();
+  return {ready:storage && states.every(([,ready])=>ready),services:Object.fromEntries(states),storage};
 }
 const server=http.createServer(async(request,response)=>{
   response.setHeader('X-Content-Type-Options','nosniff');
@@ -28,7 +29,12 @@ const server=http.createServer(async(request,response)=>{
     if(request.method==='GET' && ['/', '/web.js','/web.css'].includes(url.pathname)){
       const file=url.pathname==='/'?'web.html':url.pathname.slice(1);
       response.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});
-      response.end(fs.readFileSync(path.join(__dirname,file)));return;
+      let content=fs.readFileSync(path.join(__dirname,file));
+      if(file==='web.html'){
+        const urls=runtime.publicUrls();
+        content=content.toString().replace('<a id="watch">','<a id="watch" href="'+urls.watch+'">').replace('<a id="requests">','<a id="requests" href="'+urls.requests+'">');
+      }
+      response.end(content);return;
     }
     if(!['GET','POST','PUT'].includes(request.method)){send(response,405,{error:'Method not allowed'});return;}
     if(request.method!=='GET'){

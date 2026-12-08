@@ -1,28 +1,44 @@
 const message=document.querySelector('#message');
+let signedIn=false,refreshing=false;
 function notice(text){message.textContent=text;message.hidden=!text;}
+function showSignIn(){signedIn=false;document.querySelector('#sign-in').hidden=false;document.querySelector('#content').hidden=true;}
 async function api(route,method='GET',data){
-  const response=await fetch('/api/'+route,{method,headers:{'Content-Type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})});
-  const result=await response.json();if(!response.ok)throw Error(result.error || 'Please try again.');return result;
+  let response;
+  try{response=await fetch('/api/'+route,{method,headers:{'Content-Type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})});}
+  catch{throw Error('The app could not be reached. Check the connection and try again.');}
+  if(response.status===401 && route!=='login')showSignIn();
+  let result;try{result=await response.json();}catch{throw Error('The app did not respond as expected. Please try again.');}
+  if(!response.ok)throw Error(result.error || 'Please try again.');return result;
 }
-async function refresh(){
+async function refresh({updateQuality=true}={}){
   const status=await api('status');
+  signedIn=true;
   document.querySelector('#sign-in').hidden=true;document.querySelector('#content').hidden=false;
   for(const element of document.querySelectorAll('[data-admin]'))element.hidden=!status.canManage;
   for(const [name,url]of Object.entries(status.urls))document.getElementById(name).href=url;
-  document.querySelector('#quality').value=status.quality;
+  if(updateQuality)document.querySelector('#quality').value=status.quality;
   document.querySelector('#sources-status').textContent=status.sources===null?'Sources could not be checked. Open Prowlarr for details.':status.sources===0?'Add a source to enable automatic downloads.':status.sources+' source'+(status.sources===1?' is':'s are')+' configured. Check Prowlarr for source health.';
   document.querySelector('#services-status').textContent=status.ready?'All services are reachable.':!status.storage?'Media storage is unavailable. Check your selected drive in MOS.':'Some services are still starting or unavailable. Check the app in MOS.';
 }
 document.querySelector('#login').addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;notice('');
+  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;button.textContent='Signing in…';notice('');
   try{await api('login','POST',{username:form.elements.username.value,password:form.elements.password.value});form.elements.password.value='';await refresh();}
-  catch(error){notice(error.message);}finally{button.disabled=false;}
+  catch(error){notice(error.message);}finally{button.disabled=false;button.textContent='Sign in';}
 });
 document.querySelector('#quality-form').addEventListener('submit',async event=>{
-  event.preventDefault();const button=event.currentTarget.querySelector('button');button.disabled=true;notice('');
+  event.preventDefault();const button=event.currentTarget.querySelector('button'),quality=document.querySelector('#quality');button.disabled=true;quality.disabled=true;button.textContent='Saving…';notice('');
   try{await api('quality','PUT',{quality:document.querySelector('#quality').value});notice('Quality saved for new requests.');}
-  catch(error){notice(error.message);}finally{button.disabled=false;}
+  catch(error){notice(error.message);}finally{button.disabled=false;quality.disabled=false;button.textContent='Save quality';}
 });
 document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(error){notice(error.message);}});
 void refresh().catch(()=>{});
-void api('entrypoints').then(urls=>{for(const [name,url]of Object.entries(urls))document.getElementById(name).href=url;}).catch(()=>notice('The app links could not be loaded. Please reload.'));
+async function updateStatus(){
+  if(!signedIn || refreshing || document.hidden)return;
+  refreshing=true;
+  try{await refresh({updateQuality:false});}
+  catch{if(signedIn)document.querySelector('#services-status').textContent='The app could not be reached. Check its status in MOS.';else notice('Your settings session has ended. Sign in again to manage settings.');}
+  finally{refreshing=false;}
+}
+setInterval(()=>void updateStatus(),15000);
+window.addEventListener('focus',()=>void updateStatus());
+document.addEventListener('visibilitychange',()=>void updateStatus());
