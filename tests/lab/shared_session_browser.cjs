@@ -42,7 +42,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
     for(const [prefix,id,version]of paths){
-      const page=await admin.newPage();register(page);await page.goto(origin+'/'+prefix+'/');await expect(page.locator('body')).toContainText(id[0].toUpperCase()+id.slice(1));
+      const page=await admin.newPage();register(page);await page.goto(origin+'/'+prefix+'/');await expect(page).toHaveTitle(new RegExp(id,'i'));
       const response=await admin.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}});assert.equal(response.status(),200);
       assert.equal((await response.json()).appName.toLowerCase(),id);
     }
@@ -50,11 +50,15 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     console.log('ONE_SIGNIN_DEEP_LINK_AND_THREE_LIVE_NATIVE_INTERFACES_PASSED');
     const endpoint=origin+'/sources/api/v1/tag',headers={'X-Api-Key':identities.keys.prowlarr,Origin:origin};
     assert.equal((await admin.request.post(endpoint,{headers:{...headers,Origin:'https://foreign.example'},data:{label:'must-not-exist'}})).status(),403);
+    const missingOrigin=await admin.request.post(endpoint,{headers:{'X-Api-Key':identities.keys.prowlarr},data:{label:'project-session-missing-origin-'+Date.now()}});
+    if(missingOrigin.status()===201){const created=await missingOrigin.json();await admin.request.delete(endpoint+'/'+created.id,{headers});}
+    assert.equal(missingOrigin.status(),403,'A write without Origin must fail closed');
     const label='project-session-fixture-'+Date.now();let tag;
     try{const response=await admin.request.post(endpoint,{headers,data:{label}});assert.equal(response.status(),201);tag=await response.json();assert.equal(tag.label,label);}
     finally{if(tag)assert.equal((await admin.request.delete(endpoint+'/'+tag.id,{headers})).status(),200);}
     console.log('PROTECTED_API_WRITES_AND_CROSS_ORIGIN_REJECTION_PASSED');
     await remote('demote',{root:identities.root});
+    await expect.poll(async()=>(await admin.request.put(origin+'/api/quality',{headers:{Origin:origin},data:{quality:'must-not-be-saved'}})).status(),{timeout:12000}).toBe(403);
     await expect.poll(async()=>(await admin.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:12000}).toBe(403);
     await remote('promote',{root:identities.root});await admin.close();
     const renewed=await browser.newContext();const home=await signIn(renewed,identities.admin);await expect(home.locator('#content')).toBeVisible();

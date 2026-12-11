@@ -14,6 +14,13 @@ function cookieName(){return process.env.PUBLIC_SCHEME==='https'?'__Host-arrchiv
 function sessionToken(request){return request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith(cookieName()+'='))?.slice(cookieName().length+1);}
 function session(request){const found=sessions.get(sessionToken(request));return found?.expires>Date.now()?found:null;}
 function cookie(token,expired=false){return cookieName()+'='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
+function administrator(signedIn){
+  return authorizeAdministrator(signedIn,async current=>{
+    const user=await runtime.request('jellyfin','/Users/Me',{token:current.playerToken});
+    if(user.Id!==current.userId)throw new runtime.SetupError('failed','Sign in again.',401);
+    return user;
+  });
+}
 async function runtimeHealth(){
   const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
     try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
@@ -35,13 +42,13 @@ const server=http.createServer(async(request,response)=>{
       if(!target||!['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS'].includes(method)){send(response,403,{error:'Use the project links to open its services.'});return;}
       if((request.headers.origin&&request.headers.origin!==expected)||((websocket||!['GET','HEAD','OPTIONS'].includes(method))&&request.headers.origin!==expected)){send(response,403,{error:'Use the project page to change settings.'});return;}
       const signedIn=session(request);
-      const status=await authorizeAdministrator(signedIn,async current=>{
-        const user=await runtime.request('jellyfin','/Users/Me',{token:current.playerToken});
-        if(user.Id!==current.userId)throw new runtime.SetupError('failed','Sign in again.',401);
-        return user;
-      });
+      const status=await administrator(signedIn);
       if(status===401 && method==='GET' && request.headers.accept?.includes('text/html')&&!/\/(?:api|signalr)(?:\/|\?)/i.test(target)){
         response.writeHead(302,{Location:'/?returnTo='+encodeURIComponent(target),'Cache-Control':'no-store'});response.end();return;
+      }
+      if(status!==200 && request.headers.accept?.includes('text/html')){
+        response.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+        response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Project sign-in</title><link rel="stylesheet" href="/web.css"><main><h1>'+ (status===403?'Administrator access required':'Sign-in temporarily unavailable')+'</h1><p>'+(status===403?'Use the project administrator account to manage sources and service settings.':'Please return to the project and try again shortly.')+'</p><a class="button" href="/">Back to the project</a></main></html>');return;
       }
       send(response,status,status===200?{authorized:true}:{error:status===403?'Only the project administrator can open this service.':status===503?'Sign-in could not be checked. Try again shortly.':'Sign in with your project account.'});return;
     }
@@ -86,11 +93,13 @@ const server=http.createServer(async(request,response)=>{
     }
     if(request.method==='GET' && url.pathname==='/api/status'){
       const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null;
+      if(signedIn.administrator){const access=await administrator(signedIn);if(access===401||access===503){send(response,access,{error:'Your sign-in could not be confirmed. Please try again.'});return;}}
       if(signedIn.administrator)try{sources=(await runtime.request('prowlarr','/api/v1/indexer')).length;}catch{}
       send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
     }
     if(request.method==='PUT' && url.pathname==='/api/quality'){
-      if(!signedIn.administrator){send(response,403,{error:'Only the Arrchive administrator can change request quality.'});return;}
+      const access=await administrator(signedIn);
+      if(access!==200){send(response,access,{error:'Only the project administrator can change request quality.'});return;}
       const input=await body(request);await exclusive(()=>runtime.changeQuality(input.quality));send(response,200,{quality:runtime.settings().quality});return;
     }
     send(response,404,{error:'Not found'});
