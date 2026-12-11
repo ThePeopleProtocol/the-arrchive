@@ -1,0 +1,77 @@
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const {execFile}=require('node:child_process'),{promisify}=require('node:util');
+const {chromium,expect}=require(path.join(process.env.MOS_SOURCE_ROOT,'node_modules/@playwright/test'));
+const run=promisify(execFile);
+const base=process.env.LAB_PROJECT_URL,origin=new URL(base).origin;
+const address=process.env.MOS_LAB_ADDRESS||'192.168.30.12';
+const ssh=process.env.MOS_LAB_SSH||'C:/Windows/System32/OpenSSH/ssh.exe';
+const sshArgs=['-i',process.env.MOS_LAB_SSH_KEY,'-o','UserKnownHostsFile='+process.env.MOS_LAB_KNOWN_HOSTS,'-o','StrictHostKeyChecking=yes','-o','BatchMode=yes','mos@'+address];
+const helper='sudo env ARRCHIVE_NATIVE_SINGLE_PACKAGE=x-4101dcd2-arrchive node /home/mos/project-package-validation/tests/lab/session_identities.cjs ';
+let identities,browser;
+function remote(action,payload){
+  return new Promise((resolve,reject)=>{
+    const child=require('node:child_process').spawn(ssh,[...sshArgs,helper+action],{stdio:['pipe','pipe','pipe']});let stdout='';
+    child.stdout.on('data',data=>{stdout+=data;});child.stderr.resume();child.on('error',reject);child.on('close',code=>code===0?resolve(stdout):reject(Error('Temporary identity action failed')));child.stdin.end(payload?JSON.stringify(payload):'');
+  });
+}
+async function signIn(context,who,start=origin+'/'){
+  const page=await context.newPage();await page.goto(start);
+  await page.getByLabel('Email',{exact:true}).fill(who.username);await page.getByLabel('Password',{exact:true}).fill(who.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();return page;
+}
+const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]];
+(async()=>{
+  try{
+    identities=JSON.parse(await remote('create'));
+    browser=await chromium.launch({headless:true,args:['--host-resolver-rules=MAP *.local.myownsuite.org '+address]});
+    const anonymous=await browser.newContext();
+    for(const [prefix,id,version]of paths){
+      const page=await anonymous.request.get(origin+'/'+prefix+'/',{maxRedirects:0,headers:{Accept:'text/html'}});assert.equal(page.status(),302);
+      assert(page.headers().location.startsWith('/?returnTo='));
+      const forged=await anonymous.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id],Cookie:'__Host-arrchive_session=forged','X-Forwarded-User':'administrator','X-Project-Method':'GET','X-Project-URI':'/sources/'}});assert.equal(forged.status(),401);
+      const url=new URL(origin);url.hostname=url.hostname.replace(/^([^.]+)\./,'$1-'+prefix+'.');
+      const legacy=await anonymous.request.get(url.href,{maxRedirects:0});assert.equal(legacy.status(),302);assert.equal(legacy.headers().location,origin+'/'+prefix+'/');
+    }
+    await anonymous.close();console.log('ANONYMOUS_API_KEY_FORGERY_AND_LEGACY_ROUTE_CHECKS_PASSED');
+    const viewer=await browser.newContext();const viewerPage=await signIn(viewer,identities.viewer);
+    await expect(viewerPage.locator('#content')).toBeVisible();await expect(viewerPage.locator('#sources')).toBeHidden();
+    for(const [prefix,id,version]of paths)assert.equal((await viewer.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),403);
+    await viewer.close();console.log('VIEWER_ADMINISTRATIVE_ACCESS_REJECTED');
+    const admin=await browser.newContext(),errors=[],live={};admin.setDefaultTimeout(20000);
+    const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];socket.on('framereceived',()=>{live[prefix]=true;});});};
+    const first=await admin.newPage();register(first);await first.goto(origin+'/sources/settings/indexers');
+    await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
+    await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
+    for(const [prefix,id,version]of paths){
+      const page=await admin.newPage();register(page);await page.goto(origin+'/'+prefix+'/');await expect(page.locator('body')).toContainText(id[0].toUpperCase()+id.slice(1));
+      const response=await admin.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}});assert.equal(response.status(),200);
+      assert.equal((await response.json()).appName.toLowerCase(),id);
+    }
+    await expect.poll(()=>paths.every(([prefix])=>live[prefix]),{timeout:30000}).toBe(true);
+    console.log('ONE_SIGNIN_DEEP_LINK_AND_THREE_LIVE_NATIVE_INTERFACES_PASSED');
+    const endpoint=origin+'/sources/api/v1/tag',headers={'X-Api-Key':identities.keys.prowlarr,Origin:origin};
+    assert.equal((await admin.request.post(endpoint,{headers:{...headers,Origin:'https://foreign.example'},data:{label:'must-not-exist'}})).status(),403);
+    const label='project-session-fixture-'+Date.now();let tag;
+    try{const response=await admin.request.post(endpoint,{headers,data:{label}});assert.equal(response.status(),201);tag=await response.json();assert.equal(tag.label,label);}
+    finally{if(tag)assert.equal((await admin.request.delete(endpoint+'/'+tag.id,{headers})).status(),200);}
+    console.log('PROTECTED_API_WRITES_AND_CROSS_ORIGIN_REJECTION_PASSED');
+    await remote('demote',{root:identities.root});
+    await expect.poll(async()=>(await admin.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:12000}).toBe(403);
+    await remote('promote',{root:identities.root});await admin.close();
+    const renewed=await browser.newContext();const home=await signIn(renewed,identities.admin);await expect(home.locator('#content')).toBeVisible();
+    await home.getByRole('button',{name:'Sign out',exact:true}).click();await expect(home.locator('#sign-in')).toBeVisible();
+    for(const [prefix,id,version]of paths)assert.equal((await renewed.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),401);
+    await renewed.close();console.log('ROLE_REVOCATION_AND_SHARED_LOGOUT_PASSED');
+    assert.deepEqual(errors,[],'Native interface JavaScript errors');
+    const final=await browser.newContext();await signIn(final,identities.admin);assert.equal((await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),200);
+    await run(ssh,[...sshArgs,'sudo docker stop mos-app-x-4101dcd2-arrchive-arrchive']);
+    try{assert.notEqual((await final.request.get(origin+'/sources/api/v1/system/status',{headers,timeout:20000})).status(),200);}
+    finally{await run(ssh,[...sshArgs,'sudo docker start mos-app-x-4101dcd2-arrchive-arrchive']);}
+    await expect.poll(async()=>(await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:30000}).toBe(401);
+    await final.close();console.log('AUTHENTICATION_SERVICE_OUTAGE_AND_RESTART_FAIL_CLOSED');
+  }finally{
+    if(browser)await browser.close();
+    if(identities)await remote('cleanup',{root:identities.root});
+  }
+})().catch(error=>{
+  let text=error.message;for(const value of [identities?.admin.password,identities?.viewer.password,...Object.values(identities?.keys||{})])if(value)text=text.replaceAll(value,'<redacted>');console.error(text);process.exitCode=1;
+});

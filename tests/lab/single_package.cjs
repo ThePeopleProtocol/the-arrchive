@@ -96,16 +96,20 @@ async function main(){
     assert.equal((await request('arrchive','/api/status',{headers:{Cookie:viewerCookie}})).canManage,false);
     assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
     const gateway='http://'+apps.get('gateway').ip+':8080';
-    const throughGateway=(route,headers={})=>fetch(gateway+route,{headers:{Host:'arrchive.fixture.test',...headers},redirect:'manual'});
+    const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{
+      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...headers}},res=>{
+        let text='';res.on('data',chunk=>{text+=chunk;});res.on('end',()=>resolve({status:res.statusCode,headers:{get:name=>res.headers[name]},text:async()=>text}));
+      });req.on('error',reject);if(data)req.write(data);req.end();
+    });
     for(const [route,id,api]of [['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]]){
-      assert.equal((await throughGateway('/'+route+'/',{Accept:'text/html'})).status,302);
+      assert.equal((await throughGateway('/'+route+'/',{Accept:'text/html'})).status,302,route+' anonymous page');
       assert.equal((await throughGateway('/'+route+'/api/v'+api+'/system/status',{'X-Api-Key':secrets[id+'Key']})).status,401);
       assert.equal((await throughGateway('/'+route+'/',{Cookie:viewerCookie})).status,403);
       const page=await throughGateway('/'+route+'/',{Cookie:cookie});assert.equal(page.status,200);assert((await page.text()).includes(id[0].toUpperCase()+id.slice(1)));
       assert.equal((await throughGateway('/'+route+'/api/v'+api+'/system/status',{Cookie:cookie,'X-Api-Key':secrets[id+'Key']})).status,200);
       const old=await throughGateway('/',{Host:'arrchive-'+route+'.fixture.test'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'http://arrchive.fixture.test/'+route+'/');
     }
-    const refused=await fetch(gateway+'/sources/api/v1/tag',{method:'POST',headers:{Host:'arrchive.fixture.test',Cookie:cookie,Origin:'http://foreign.test','Content-Type':'application/json','X-Api-Key':secrets.prowlarrKey},body:'{"label":"must-not-be-created"}'});
+    const refused=await throughGateway('/sources/api/v1/tag',{Cookie:cookie,Origin:'http://foreign.test','Content-Type':'application/json','X-Api-Key':secrets.prowlarrKey},'POST','{"label":"must-not-be-created"}');
     assert.equal(refused.status,403);
     console.log('SHARED_SESSION_GATEWAY_AUTHORIZATION_PASSED');
     assert.equal(status.urls.watch,'http://arrchive-watch.fixture.test/');
