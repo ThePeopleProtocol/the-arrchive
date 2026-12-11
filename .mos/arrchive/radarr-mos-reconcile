@@ -16,7 +16,7 @@ reconcile() {
   [[ -d /data ]] || { status configuration-required 'Connect the shared media library in MOS.'; return 1; }
   local root=/data/media/movies
   [[ $MOS_ARR_KIND == sonarr ]] && root=/data/media/tv
-  s6-setuidgid abc mkdir -p "$root" /data/downloads/torrents/movies /data/downloads/torrents/tv || return 1
+  mkdir -p "$root" /data/downloads/torrents/movies /data/downloads/torrents/tv || return 1
   local folders profiles profile
   folders=$(request GET /rootfolder </dev/null) || return 1
   if ! printf '%s' "$folders" | jq -e --arg root "$root" 'any(.[]; .path == $root)' >/dev/null; then
