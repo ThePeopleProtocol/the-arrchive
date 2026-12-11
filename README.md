@@ -22,12 +22,14 @@ The maintainer recommended this architecture in [the earlier review](https://git
 
 There are no bundled sources, memberships or media. Configuration backups do not include media files on the selected drive.
 
+Sign in to the project once to open Prowlarr, Radarr and Sonarr. They share that session at `/sources/`, `/movies/` and `/series/`; bookmarked standalone addresses redirect there. Their original interfaces remain intact. Jellyfin, Seerr and qBittorrent retain their existing sign-in for this stage.
+
 ## Trying a prepared lab installation
 
-1. In MOS, open the app's menu, choose **Settings → Set a new password**, and choose your app password. This updates the included services together; the MOS owner password authorizes the change.
-2. Open **Watch** and **Discover & request**, using the app email shown in MOS and the password you just chose. An empty library is expected.
+1. Use the app password chosen during installation. If it is unknown, open the app's menu in MOS and choose **Settings → Set a new password**. The MOS owner password authorizes the change.
+2. Open **Watch** and **Discover & request**, using the app email shown in MOS and your app password. A fresh installation starts with an empty library.
 3. Keep **Balanced (1080p)** or choose another request-quality preset on the front page.
-4. Open **Manage sources in Prowlarr** with that same app sign-in to add your own source. No provider or credentials are selected for you.
+4. Open **Manage sources in Prowlarr** to add your own source; the project session opens it directly. No provider or credentials are selected for you.
 5. Request a movie or choose a season in Seerr, then watch it in Jellyfin once it is available. Advanced manager settings remain optional.
 
 An unpublished lab snapshot is installed already; adding the public development source does not install these unpublished fixes. The lab now uses a physical USB NTFS drive for media and its configuration backups. An existing core-catalog Jellyfin installation is separate from the project's included player and has been preserved.
@@ -36,7 +38,7 @@ An unpublished lab snapshot is installed already; adding the public development 
 
 Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a MOS checkout and run `npm run check`. Its target defaults to `MOS_PLATFORM_VERSION=0.25.0`. This checks package rules against the agreed target version; it does not implement or qualify the storage amendment.
 
-`tests/lab/single_package.cjs` builds the seven service images with MOS-like restrictive source-file permissions and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native checks separately verify the actual installed mounts, request/download/import/playback flow and lifecycle. Current upstream-storage results concern physical NTFS; earlier exFAT results used the preceding implementation. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
+`tests/lab/single_package.cjs` builds the eight service images with MOS-like restrictive source-file permissions and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native checks separately verify actual installed mounts, request/download/import/playback, lifecycle and shared-session access control. Current upstream-storage results concern physical NTFS; earlier exFAT results used the preceding implementation. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
 
 ## Future connections
 

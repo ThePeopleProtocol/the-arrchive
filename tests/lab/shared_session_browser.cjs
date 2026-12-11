@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const assert=require('node:assert/strict'),path=require('node:path');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util');
 const {chromium,expect}=require(path.join(process.env.MOS_SOURCE_ROOT,'node_modules/@playwright/test'));
 const run=promisify(execFile);
@@ -16,7 +16,7 @@ function remote(action,payload){
 }
 async function signIn(context,who,start=origin+'/'){
   const page=await context.newPage();await page.goto(start);
-  await page.getByLabel('Email',{exact:true}).fill(who.username);await page.getByLabel('Password',{exact:true}).fill(who.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();return page;
+  await page.getByLabel('Email',{exact:true}).fill(who.username);await page.getByLabel('Password',{exact:true}).fill(who.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#content')).toBeVisible();return page;
 }
 const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]];
 (async()=>{
@@ -72,6 +72,13 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     finally{await run(ssh,[...sshArgs,'sudo docker start mos-app-x-4101dcd2-arrchive-arrchive']);}
     await expect.poll(async()=>(await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:30000}).toBe(401);
     await final.close();console.log('AUTHENTICATION_SERVICE_OUTAGE_AND_RESTART_FAIL_CLOSED');
+    for(const who of [identities.admin,identities.viewer]){
+      await new Promise((resolve,reject)=>{
+        const child=require('node:child_process').spawn(ssh,[...sshArgs,'sudo python3 /home/mos/shared-session-native-credentials.py'],{stdio:['pipe','pipe','pipe']});let stdout='';
+        child.stdout.on('data',data=>{stdout+=data;});child.stderr.resume();child.on('error',reject);child.on('close',code=>{if(code)reject(Error('Native credential scan failed'));else{console.log('CREDENTIAL_SCAN '+stdout.trim());resolve();}});
+        child.stdin.end(JSON.stringify({password:who.password,singlePackage:'x-4101dcd2-arrchive'}));
+      });
+    }
   }finally{
     if(browser)await browser.close();
     if(identities)await remote('cleanup',{root:identities.root});

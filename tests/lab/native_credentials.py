@@ -13,7 +13,12 @@ password = payload['password'].encode()
 single_package = payload.get('singlePackage')
 packages = [single_package] if single_package else payload['packages']
 assert len(password) >= 20 and len(packages) == (1 if single_package else 6)
-containers = [(package, service) for package in packages for service in (['arrchive', 'jellyfin', 'seerr', 'radarr', 'sonarr', 'prowlarr', 'qbittorrent'] if single_package else [''])]
+services = ['arrchive', 'jellyfin', 'seerr', 'radarr', 'sonarr', 'prowlarr', 'qbittorrent']
+if single_package:
+    actual = subprocess.check_output(['docker', 'ps', '-a', '--filter', 'label=mos.package=' + single_package, '--format', '{{.Label "mos.service"}}'], text=True).splitlines()
+    assert set(services) <= set(actual) <= set(services + ['gateway'])
+    services = sorted(actual)
+containers = [(package, service) for package in packages for service in (services if single_package else [''])]
 logs, roots = [], {Path('/var/lib/mos/suite-manager'), Path('/var/lib/mos/app-packages')}
 keys = set()
 for package, service in containers:
