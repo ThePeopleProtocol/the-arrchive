@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.2.6",
-    "appVersion":  "0.2.6",
+    "version":  "0.2.7",
+    "appVersion":  "0.2.7",
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
                           "amd64",
@@ -157,9 +157,6 @@
                                                       "dockerfile":  "Dockerfile.radarr",
                                                       "internalPort":  7878,
                                                       "env":  {
-                                                                  "PUID":  "1000",
-                                                                  "PGID":  "61000",
-                                                                  "UMASK":  "002",
                                                                   "TZ":  "Etc/UTC",
                                                                   "MOS_API_KEY":  "${secret.radarrKey}",
                                                                   "MOS_ARR_KIND":  "radarr",
@@ -176,9 +173,6 @@
                                                       "dockerfile":  "Dockerfile.sonarr",
                                                       "internalPort":  8989,
                                                       "env":  {
-                                                                  "PUID":  "1000",
-                                                                  "PGID":  "61000",
-                                                                  "UMASK":  "002",
                                                                   "TZ":  "Etc/UTC",
                                                                   "MOS_API_KEY":  "${secret.sonarrKey}",
                                                                   "MOS_ARR_KIND":  "sonarr",
@@ -216,9 +210,6 @@
                                                            "dockerfile":  "Dockerfile.qbittorrent",
                                                            "internalPort":  8080,
                                                            "env":  {
-                                                                       "PUID":  "1000",
-                                                                       "PGID":  "61000",
-                                                                       "UMASK":  "002",
                                                                        "TZ":  "Etc/UTC",
                                                                        "MOS_API_KEY":  "${secret.qbittorrentKey}",
                                                                        "WEBUI_PORT":  "8080",

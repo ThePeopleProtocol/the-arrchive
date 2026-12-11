@@ -38,7 +38,7 @@ async function main(){
       const reader=require('node:readline').createInterface({input:process.stdin,terminal:false});
       for await(const line of reader){assert(line.length<4096);Object.assign(account,JSON.parse(line));break;}reader.close();redactions.push(account.password);
     }
-    fs.mkdirSync(path.join(root,'data'),{mode:0o775});fs.chownSync(path.join(root,'data'),0,61000);fs.chmodSync(path.join(root,'data'),0o2775);
+    fs.mkdirSync(path.join(root,'data'),{mode:0o775});fs.chownSync(path.join(root,'data'),61000,61000);fs.chmodSync(path.join(root,'data'),0o2775);
     await run('docker',['network','create',network]);
     const folder=manifest.storage.folders[0];
     const mounts=[{service:folder.service,path:folder.path,access:folder.access},...folder.additionalMounts];
@@ -53,7 +53,19 @@ async function main(){
         const [name,target]=specification.split(':');const volume=prefix+'-'+name;volumes.add(volume);args.push('-v',volume+':'+target);
       }
       for(const mount of mounts.filter(mount=>mount.service===id))args.push('--mount','type=bind,src='+path.join(root,'data')+',dst='+mount.path+(mount.access==='read'?',readonly':''));
-      args.push(image);await run('docker',args);
+      const writer=mounts.some(mount=>mount.service===id&&mount.access==='write');
+      if(writer)args.push('--user','61000:61000');
+      args.push(image);
+      if(writer){
+        args[0]='create';args.splice(1,1);
+        await run('docker',args);
+        for(const specification of service.volumes||[]){
+          const volume=prefix+'-'+specification.split(':')[0];
+          const target=(await run('docker',['volume','inspect','--format','{{.Mountpoint}}',volume])).stdout.trim();
+          await run('chown',['-R','61000:61000',target]);
+        }
+        await run('docker',['start',container]);
+      }else await run('docker',args);
       const inspected=JSON.parse((await run('docker',['inspect',container])).stdout)[0];
       assert(!JSON.stringify(inspected.Config.Env).includes(account.password));
       apps.set(id,{container,ip:inspected.NetworkSettings.Networks[network].IPAddress,service,secrets:{apiKey:secrets[id+'Key']},manifest,...(id==='jellyfin'?{role:'player',libraryRoot:'/data/media'}:{})});
@@ -95,7 +107,7 @@ async function main(){
       }
     }
     console.log('AUTH_AND_THREE_PRESETS_PASSED');
-    await run('docker',['exec','--user','1000:61000',apps.get('qbittorrent').container,'/bin/sh','-c','printf fixture > /data/downloads/torrents/movies/visibility.txt && ln /data/downloads/torrents/movies/visibility.txt /data/media/movies/visibility.txt']);
+    await run('docker',['exec',apps.get('qbittorrent').container,'/bin/sh','-c','test "$(id -u):$(id -g)" = "61000:61000" && printf fixture > /data/downloads/torrents/movies/visibility.txt && ln /data/downloads/torrents/movies/visibility.txt /data/media/movies/visibility.txt']);
     const first=(await run('docker',['exec',apps.get('radarr').container,'stat','-c','%d:%i','/data/downloads/torrents/movies/visibility.txt'])).stdout;
     const second=(await run('docker',['exec',apps.get('jellyfin').container,'stat','-c','%d:%i','/data/media/movies/visibility.txt'])).stdout;assert.equal(first,second);
     let denied=false;try{await run('docker',['exec',apps.get('jellyfin').container,'/bin/sh','-c','touch /data/media/movies/readonly-probe']);}catch{denied=true;}assert(denied);

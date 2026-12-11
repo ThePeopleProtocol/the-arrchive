@@ -2,6 +2,16 @@
 
 ## Current single-package prototype
 
+### Upstream storage integration — 2026-12-11
+
+MOS staging `78fd828` now implements `additionalMounts`, ownerless drive mounts through UID/GID 61000, NTFS writes through `ntfs-3g`, and writer containers running as 61000 with their configuration volumes assigned to that identity. The local MOS fork has an isolated `chore/upstream-storage-validation` branch based on that commit. It uses upstream's mount implementation instead of the earlier local amendment; the independent diagnostics, restore-permissions and prepared-install drive-placement fixes remain separate commits. The last fix is still absent upstream and is required for a native installation from an external source to retain its selected drive.
+
+The local package candidate is 0.2.7. Radarr, Sonarr and qBittorrent no longer set `PUID`, `PGID` or `UMASK`; Prowlarr has no media mount and retains its existing image-managed identity. The isolated harness now reproduces upstream's writer identity and configuration-volume preparation. Upstream's manifest/external-candidate validation and the three package regression tests pass. No branch or package has been published.
+
+All twelve MOS workspace gates pass on the final integration branch `cf71623`: 1,701 unit tests passed, zero failed and five were skipped on Windows. The log is retained locally at `.lab/upstream-staging-final-gates.log`.
+
+Deployment and native storage qualification are pending verification of the lab's changed SSH host key. Earlier native results below concern the previous platform implementation and do not qualify this upstream change.
+
 The 2026-12-06 architecture change follows the maintainer's response on MOS PR #377. The active catalog now contains one Arrchive app with seven services: the front page and the six included applications, including its own Jellyfin. Earlier independent-app and cross-app-storage results below are historical and do not establish native installation of this package.
 
 Fresh isolated Linux/Docker runs on the HP lab passed real-image builds, readiness, repeated administrator provisioning, front-page authentication, ordinary-user access with settings changes refused, all three quality presets in both managers, unchanged profile definitions, cross-container file visibility, source/library inode equality, kernel-enforced read-only Jellyfin access, hub restart with session invalidation, and checks for generated passwords/machine keys in the seven service logs.
