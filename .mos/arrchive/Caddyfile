@@ -1,74 +1,82 @@
 {
- admin off
- auto_https off
- persist_config off
+	admin off
+	auto_https off
+	persist_config off
+	log {
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
 }
 
 (admin_app) {
- header {
-  Cache-Control "no-store"
-  Referrer-Policy "same-origin"
-  X-Content-Type-Options "nosniff"
-  X-Frame-Options "DENY"
- }
- forward_auth arrchive:8088 {
-  uri /api/admin-session
-  header_up X-Project-Method {method}
-  header_up X-Project-URI {uri}
-  header_up X-Project-Upgrade {http.request.header.Upgrade}
-  header_up -Connection
-  header_up -Upgrade
- }
- reverse_proxy {args[0]} {
-  header_up -Cookie
-  header_up -Authorization
-  header_up -X-Forwarded-User
-  header_up -Remote-User
-  header_up X-Forwarded-Proto {$PUBLIC_SCHEME}
-  header_down -Set-Cookie
-  header_down -Access-Control-Allow-Origin
-  header_down -Access-Control-Allow-Credentials
-  stream_timeout 1m
- }
+	header {
+		Cache-Control "no-store"
+		Referrer-Policy "same-origin"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
+	forward_auth arrchive:8088 {
+		uri /api/admin-session
+		header_up X-Project-Method {method}
+		header_up X-Project-URI {uri}
+		header_up X-Project-Upgrade {http.request.header.Upgrade}
+		header_up -Connection
+		header_up -Upgrade
+	}
+	reverse_proxy {args[0]} {
+		header_up -Cookie
+		header_up -Authorization
+		header_up -X-Forwarded-User
+		header_up -Remote-User
+		header_up X-Forwarded-Proto {$PUBLIC_SCHEME}
+		header_down -Set-Cookie
+		header_down -Access-Control-Allow-Origin
+		header_down -Access-Control-Allow-Credentials
+		stream_timeout 1m
+	}
 }
 
 :8080 {
- @health path /health
- handle @health {
-  reverse_proxy arrchive:8088
- }
- @oldSources host {$SOURCES_HOST}
- handle @oldSources {
-  redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/sources{uri} 302
- }
- @oldMovies host {$MOVIES_HOST}
- handle @oldMovies {
-  redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/movies{uri} 302
- }
- @oldSeries host {$SERIES_HOST}
- handle @oldSeries {
-  redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/series{uri} 302
- }
- @main host {$PUBLIC_HOST}
- handle @main {
-  @bareSources path /sources
-  redir @bareSources /sources/ 308
-  @bareMovies path /movies
-  redir @bareMovies /movies/ 308
-  @bareSeries path /series
-  redir @bareSeries /series/ 308
-  handle /sources/* {
-   import admin_app prowlarr:9696
-  }
-  handle /movies/* {
-   import admin_app radarr:7878
-  }
-  handle /series/* {
-   import admin_app sonarr:8989
-  }
-  handle {
-   reverse_proxy arrchive:8088
-  }
- }
- respond "Not found" 404
+	@health path /health
+	handle @health {
+		reverse_proxy arrchive:8088
+	}
+	@oldSources host {$SOURCES_HOST}
+	handle @oldSources {
+		redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/sources{uri} 302
+	}
+	@oldMovies host {$MOVIES_HOST}
+	handle @oldMovies {
+		redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/movies{uri} 302
+	}
+	@oldSeries host {$SERIES_HOST}
+	handle @oldSeries {
+		redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/series{uri} 302
+	}
+	@main host {$PUBLIC_HOST}
+	handle @main {
+		@bareSources path /sources
+		redir @bareSources /sources/ 308
+		@bareMovies path /movies
+		redir @bareMovies /movies/ 308
+		@bareSeries path /series
+		redir @bareSeries /series/ 308
+		handle /sources/* {
+			import admin_app prowlarr:9696
+		}
+		handle /movies/* {
+			import admin_app radarr:7878
+		}
+		handle /series/* {
+			import admin_app sonarr:8989
+		}
+		handle {
+			reverse_proxy arrchive:8088
+		}
+	}
+	respond "Not found" 404
 }
