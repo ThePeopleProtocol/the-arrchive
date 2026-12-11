@@ -8,7 +8,7 @@ Install one MOS app, choose your drive and app sign-in, then use **Watch** for J
 
 This branch replaces the earlier six-app pack with one multi-container package under `.mos/arrchive/`. It includes its own Jellyfin and a small front page for navigation, source status and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
 
-**This is a prototype, not a public release.** An unpublished local MOS implementation supports the `additionalMounts` amendment accepted in principle in [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). Native exFAT installation, updates, recovery, reboot and generated-media browser workflows have passed on the HP lab. NTFS remains blocked by folder permissions, and the supporting MOS changes have not been released. The maintainer requested `minimumMosVersion: 0.25.0`, alongside writable folders. Do not bypass the guard on official MOS. See the [validation record](docs/VALIDATION.md) for the exact limits, including the separately fixed MOS recovery bug.
+**This is a prototype, not a public release.** MOS staging implements `additionalMounts` and ownerless writable storage for the unreleased MOS 0.25.0, following [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). A local build combining that upstream code with three independent MOS fixes passed native installation, physical-NTFS hardlinks, movie and television browser workflows, drive eject/reopen, reboot and recovery on the HP lab. The package requires `minimumMosVersion: 0.25.0`; do not bypass that guard on older MOS builds. See the [validation record](docs/VALIDATION.md) for exact versions, fixes and limits.
 
 The maintainer recommended this architecture in [the earlier review](https://github.com/rpuls/my-own-suite/pull/377#issuecomment-7462987331). Cross-app storage grants and an app-pack coordinator are no longer required. The old recipes are retained only as test fixtures under `tests/fixtures/legacy-packages/`, outside this branch's catalog.
 
@@ -30,13 +30,13 @@ There are no bundled sources, memberships or media. Configuration backups do not
 4. Open **Manage sources in Prowlarr** with that same app sign-in to add your own source. No provider or credentials are selected for you.
 5. Request a movie or choose a season in Seerr, then watch it in Jellyfin once it is available. Advanced manager settings remain optional.
 
-An unpublished lab snapshot is installed already; adding the public development source does not install these unpublished fixes. The lab uses a 64 GiB exFAT disk image, with a separate backup image, rather than a physical USB media drive.
+An unpublished lab snapshot is installed already; adding the public development source does not install these unpublished fixes. The lab now uses a physical USB NTFS drive for media and its configuration backups. An existing core-catalog Jellyfin installation is separate from the project's included player and has been preserved.
 
 ## Development and testing
 
 Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a MOS checkout and run `npm run check`. Its target defaults to `MOS_PLATFORM_VERSION=0.25.0`. This checks package rules against the agreed target version; it does not implement or qualify the storage amendment.
 
-`tests/lab/single_package.cjs` builds the seven service images with MOS-like restrictive source-file permissions and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native exFAT installation, browser settings, generated movie/television workflows and television browser playback have passed; NTFS qualification remains blocked on MOS's permission policy. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
+`tests/lab/single_package.cjs` builds the seven service images with MOS-like restrictive source-file permissions and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native checks separately verify the actual installed mounts, request/download/import/playback flow and lifecycle. Current upstream-storage results concern physical NTFS; earlier exFAT results used the preceding implementation. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).
 
 ## Future connections
 
