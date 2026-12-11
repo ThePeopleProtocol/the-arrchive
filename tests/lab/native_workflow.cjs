@@ -26,7 +26,7 @@ async function request(id,route,{method='GET',data}={}){
   const app=apps.get(id),headers={'Content-Type':'application/json'};
   if(id==='qbittorrent'){headers.Authorization='Bearer qbt_'+app.secrets.apiKey;headers.Host='qbittorrent:8080';}
   else headers['X-Api-Key']=app.secrets.apiKey||'';
-  const response=await fetch(`http://${app.ip}:${app.service.internalPort}${route}`,{method,headers,...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
+  const response=await fetch(`http://${app.ip}:${app.service.internalPort}${app.service.env?.MOS_URL_BASE||''}${route}`,{method,headers,...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw Error(`${id} ${method} ${route} returned ${response.status}`);
   const text=await response.text();try{return JSON.parse(text);}catch{return text;}
 }

@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.2.9",
-    "appVersion":  "0.2.9",
+    "version":  "0.3.0",
+    "appVersion":  "0.3.0",
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
                           "amd64",
@@ -119,6 +119,7 @@
                 },
     "resources":  {
                       "services":  {
+                                       "gateway": {"dockerfile":"Dockerfile.gateway","internalPort":8080,"env":{"PUBLIC_HOST":"${app.host}","PUBLIC_SCHEME":"${app.scheme}"}},
                                        "arrchive":  {
                                                         "dockerfile":  "Dockerfile",
                                                         "internalPort":  8088,
@@ -157,6 +158,7 @@
                                                       "dockerfile":  "Dockerfile.radarr",
                                                       "internalPort":  7878,
                                                       "env":  {
+                                                                  "MOS_URL_BASE": "/movies",
                                                                   "TZ":  "Etc/UTC",
                                                                   "MOS_API_KEY":  "${secret.radarrKey}",
                                                                   "MOS_ARR_KIND":  "radarr",
@@ -173,6 +175,7 @@
                                                       "dockerfile":  "Dockerfile.sonarr",
                                                       "internalPort":  8989,
                                                       "env":  {
+                                                                  "MOS_URL_BASE": "/series",
                                                                   "TZ":  "Etc/UTC",
                                                                   "MOS_API_KEY":  "${secret.sonarrKey}",
                                                                   "MOS_ARR_KIND":  "sonarr",
@@ -189,6 +192,7 @@
                                                         "dockerfile":  "Dockerfile.prowlarr",
                                                         "internalPort":  9696,
                                                         "env":  {
+                                                                  "MOS_URL_BASE": "/sources",
                                                                     "PUID":  "1000",
                                                                     "PGID":  "61000",
                                                                     "UMASK":  "002",
@@ -197,9 +201,9 @@
                                                                     "MOS_ARR_KIND":  "prowlarr",
                                                                     "MOS_ARR_PORT":  "9696",
                                                                     "MOS_ARR_API_VERSION":  "1",
-                                                                    "MOS_RADARR_URL":  "http://radarr:7878",
+                                                                    "MOS_RADARR_URL":  "http://radarr:7878/movies",
                                                                     "MOS_RADARR_API_KEY":  "${secret.radarrKey}",
-                                                                    "MOS_SONARR_URL":  "http://sonarr:8989",
+                                                                    "MOS_SONARR_URL":  "http://sonarr:8989/series",
                                                                     "MOS_SONARR_API_KEY":  "${secret.sonarrKey}"
                                                                 },
                                                         "volumes":  [
@@ -260,7 +264,7 @@
     "routes":  [
                    {
                        "host":  "arrchive",
-                       "service":  "arrchive"
+                       "service":  "gateway"
                    },
                    {
                        "host":  "arrchive-watch",
@@ -272,15 +276,15 @@
                    },
                    {
                        "host":  "arrchive-sources",
-                       "service":  "prowlarr"
+                       "service":  "gateway"
                    },
                    {
                        "host":  "arrchive-movies",
-                       "service":  "radarr"
+                       "service":  "gateway"
                    },
                    {
                        "host":  "arrchive-series",
-                       "service":  "sonarr"
+                       "service":  "gateway"
                    },
                    {
                        "host":  "arrchive-downloads",
@@ -295,7 +299,7 @@
                  },
     "health":  {
                    "type":  "http",
-                   "url":  "http://arrchive:8088/health"
+                   "url":  "http://gateway:8080/health"
                },
     "update":  {
                    "backupRequired":  true,
@@ -316,13 +320,13 @@
                                             "id":  "sources",
                                             "type":  "steps",
                                             "title":  "Add your sources",
-                                            "body":  "Open Sources (Prowlarr) and add a source you are authorised to use. It is connected to both library managers automatically. No sources or media are bundled."
+                                            "body":  "Open Sources (Prowlarr) without signing in again and add a source you are authorised to use. It is connected to both library managers automatically. No sources or media are bundled."
                                         },
                                         {
                                             "id":  "advanced",
                                             "type":  "steps",
                                             "title":  "Advanced settings",
-                                            "body":  "Arrchive links to the included library managers and downloader. They use your chosen sign-in; most owners should not need to configure them."
+                                            "body":  "Arrchive links to the included library managers and downloader. Radarr and Sonarr reuse your project session. qBittorrent uses your chosen account with its own sign-in; most owners should not need to configure them."
                                         },
                                         {
                                             "id":  "data",
@@ -334,6 +338,9 @@
                    },
     "packageFiles":  [
                          "runtime.cjs",
+                         "admin-session.cjs",
+                         "Caddyfile",
+                         "gateway-entrypoint.sh",
                          "server.cjs",
                          "account.cjs",
                          "web.html",

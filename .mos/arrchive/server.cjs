@@ -3,14 +3,17 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const runtime=require('./runtime.cjs');
+const {returnPath,authorizeAdministrator}=require('./admin-session.cjs');
 const sessions=new Map(),attempts=new Map();
 const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
 let work=Promise.resolve();
 function exclusive(fn){const next=work.then(fn);work=next.catch(()=>{});return next;}
 function send(response,status,data){response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify(data));}
 async function body(request){let text='';for await(const chunk of request){text+=chunk;if(Buffer.byteLength(text)>4096)throw Error('Request too large');}return JSON.parse(text);}
-function session(request){const token=request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('arrchive_session='))?.slice(17);const found=sessions.get(token);return found?.expires>Date.now()?found:null;}
-function cookie(token,expired=false){return 'arrchive_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
+function cookieName(){return process.env.PUBLIC_SCHEME==='https'?'__Host-arrchive_session':'arrchive_session';}
+function sessionToken(request){return request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith(cookieName()+'='))?.slice(cookieName().length+1);}
+function session(request){const found=sessions.get(sessionToken(request));return found?.expires>Date.now()?found:null;}
+function cookie(token,expired=false){return cookieName()+'='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
 async function runtimeHealth(){
   const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
     try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
@@ -24,6 +27,24 @@ const server=http.createServer(async(request,response)=>{
   response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
   try{
     const url=new URL(request.url,'http://localhost');
+    if(request.method==='GET' && url.pathname==='/api/admin-session'){
+      const target=returnPath(request.headers['x-project-uri']);
+      const method=request.headers['x-project-method'];
+      const expected=(process.env.PUBLIC_SCHEME || 'http')+'://'+process.env.PUBLIC_HOST;
+      const websocket=request.headers['x-project-upgrade']?.toLowerCase()==='websocket';
+      if(!target||!['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS'].includes(method)){send(response,403,{error:'Use the project links to open its services.'});return;}
+      if((request.headers.origin&&request.headers.origin!==expected)||((websocket||!['GET','HEAD','OPTIONS'].includes(method))&&request.headers.origin!==expected)){send(response,403,{error:'Use the project page to change settings.'});return;}
+      const signedIn=session(request);
+      const status=await authorizeAdministrator(signedIn,async current=>{
+        const user=await runtime.request('jellyfin','/Users/Me',{token:current.playerToken});
+        if(user.Id!==current.userId)throw new runtime.SetupError('failed','Sign in again.',401);
+        return user;
+      });
+      if(status===401 && method==='GET' && request.headers.accept?.includes('text/html')&&!/\/(?:api|signalr)(?:\/|\?)/i.test(target)){
+        response.writeHead(302,{Location:'/?returnTo='+encodeURIComponent(target),'Cache-Control':'no-store'});response.end();return;
+      }
+      send(response,status,status===200?{authorized:true}:{error:status===403?'Only the project administrator can open this service.':status===503?'Sign-in could not be checked. Try again shortly.':'Sign in with your project account.'});return;
+    }
     if(request.method==='GET' && url.pathname==='/health'){const status=await runtimeHealth();send(response,status.ready?200:503,status);return;}
     if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
     if(request.method==='GET' && ['/', '/web.js','/web.css'].includes(url.pathname)){
@@ -54,13 +75,14 @@ const server=http.createServer(async(request,response)=>{
       attempts.delete(fingerprint);
       for(const [id,value]of sessions)if(value.expires<Date.now())sessions.delete(id);
       if(sessions.size>=500)sessions.delete(sessions.keys().next().value);
-      const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{expires:Date.now()+43200000,administrator:Boolean(authenticated.User.Policy.IsAdministrator)});
+      if(!authenticated.AccessToken||!authenticated.User?.Id)throw new runtime.SetupError('not-ready','The player did not confirm the sign-in.');
+      const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{expires:Date.now()+43200000,administrator:Boolean(authenticated.User.Policy.IsAdministrator),userId:authenticated.User.Id,playerToken:authenticated.AccessToken});
       response.setHeader('Set-Cookie',cookie(token));send(response,200,{signedIn:true});return;
     }
     const signedIn=session(request);
     if(!signedIn){send(response,401,{error:'Sign in with your Arrchive account.'});return;}
     if(request.method==='POST' && url.pathname==='/api/logout'){
-      const token=request.headers.cookie?.match(/(?:^|;\s*)arrchive_session=([^;]+)/)?.[1];sessions.delete(token);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
+      const token=sessionToken(request);signedIn.expires=0;sessions.delete(token);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
     }
     if(request.method==='GET' && url.pathname==='/api/status'){
       const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null;

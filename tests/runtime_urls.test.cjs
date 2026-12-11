@@ -13,7 +13,13 @@ test('Arrchive links match MOS-rendered routes for core and external package ide
     for(const id of ['arrchive',external]){
       process.env.PUBLIC_HOST=effectiveRouteHost('arrchive',id)+'.suite.example';process.env.PUBLIC_SCHEME='https';
       const links=publicUrls();
-      for(const route of manifest.routes.slice(1))assert.equal(links[route.host.slice('arrchive-'.length)],'https://'+effectiveRouteHost(route.host,id)+'.suite.example/');
+      for(const route of manifest.routes.slice(1)){
+        const suffix=route.host.slice('arrchive-'.length);
+        if(['sources','movies','series'].includes(suffix)){
+          assert.equal(route.service,'gateway','The native manager must not have a public route around authentication');
+          assert.equal(links[suffix],'https://'+process.env.PUBLIC_HOST+'/'+suffix+'/');
+        }else assert.equal(links[suffix],'https://'+effectiveRouteHost(route.host,id)+'.suite.example/');
+      }
     }
   }finally{
     if(previous.host===undefined)delete process.env.PUBLIC_HOST;else process.env.PUBLIC_HOST=previous.host;

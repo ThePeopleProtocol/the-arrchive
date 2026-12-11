@@ -1,5 +1,11 @@
 const message=document.querySelector('#message');
 let signedIn=false,refreshing=false;
+function continueToService(){
+  const value=new URLSearchParams(location.search).get('returnTo');
+  if(!value||!value.startsWith('/')||value.startsWith('//')||/[\\\r\n]/.test(value))return;
+  const target=new URL(value,location.origin);
+  if(target.origin===location.origin&&/^\/(sources|movies|series)(?:\/|$)/.test(target.pathname))location.replace(target.pathname+target.search);
+}
 function notice(text){message.textContent=text;message.hidden=!text;}
 function showSignIn(){signedIn=false;document.querySelector('#sign-in').hidden=false;document.querySelector('#content').hidden=true;}
 async function api(route,method='GET',data){
@@ -22,7 +28,7 @@ async function refresh({updateQuality=true}={}){
 }
 document.querySelector('#login').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;button.textContent='Signing in…';notice('');
-  try{await api('login','POST',{username:form.elements.username.value,password:form.elements.password.value});form.elements.password.value='';await refresh();}
+  try{await api('login','POST',{username:form.elements.username.value,password:form.elements.password.value});form.elements.password.value='';await refresh();continueToService();}
   catch(error){notice(error.message);}finally{button.disabled=false;button.textContent='Sign in';}
 });
 document.querySelector('#quality-form').addEventListener('submit',async event=>{
@@ -31,7 +37,7 @@ document.querySelector('#quality-form').addEventListener('submit',async event=>{
   catch(error){notice(error.message);}finally{button.disabled=false;quality.disabled=false;button.textContent='Save quality';}
 });
 document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(error){notice(error.message);}});
-void refresh().catch(()=>{});
+void refresh().then(continueToService).catch(()=>{});
 async function updateStatus(){
   if(!signedIn || refreshing || document.hidden)return;
   refreshing=true;

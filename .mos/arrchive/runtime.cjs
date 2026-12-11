@@ -2,9 +2,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 
 const configRoot=process.env.ARRCHIVE_CONFIG_DIR || '/app/config';
-const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878',sonarr:'http://sonarr:8989',prowlarr:'http://prowlarr:9696',qbittorrent:'http://qbittorrent:8080'};
+const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878/movies',sonarr:'http://sonarr:8989/series',prowlarr:'http://prowlarr:9696/sources',qbittorrent:'http://qbittorrent:8080'};
 const presets={saver:'Arrchive Storage Saver',balanced:'Arrchive Balanced',bluray:'Arrchive Blu-ray'};
-class SetupError extends Error{constructor(kind,message){super(message);this.kind=kind;}}
+class SetupError extends Error{constructor(kind,message,statusCode=null){super(message);this.kind=kind;this.statusCode=statusCode;}}
 function read(name,fallback){try{return JSON.parse(fs.readFileSync(path.join(configRoot,name),'utf8'));}catch(error){if(error.code==='ENOENT')return fallback;throw error;}}
 function write(name,value){fs.mkdirSync(configRoot,{recursive:true});const target=path.join(configRoot,name);fs.writeFileSync(target+'.tmp',JSON.stringify(value)+'\n',{mode:0o600});fs.renameSync(target+'.tmp',target);}
 function settings(){return read('arrchive-settings.json',{quality:'balanced'});}
@@ -23,7 +23,7 @@ async function request(service,route,{method='GET',data,token,headers={}}={}){
   }else if(service==='qbittorrent')headers={...headers,Authorization:'Bearer qbt_'+key(service)};
   else headers={...headers,'X-Api-Key':key(service)};
   const response=await fetch(endpoints[service]+route,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(15000)});
-  if(!response.ok)throw new SetupError('not-ready',service+' could not complete '+route.split('?')[0]+' (HTTP '+response.status+').');
+  if(!response.ok)throw new SetupError('not-ready',service+' could not complete '+route.split('?')[0]+' (HTTP '+response.status+').',response.status);
   const text=await response.text();try{return JSON.parse(text);}catch{return text;}
 }
 async function waitReady(){
@@ -66,10 +66,7 @@ async function jellyfinAccount(account){
 async function managerAccounts(account){
   for(const [service,version]of [['radarr',3],['sonarr',3],['prowlarr',1]]){
     const host=await request(service,'/api/v'+version+'/config/host');
-    await request(service,'/api/v'+version+'/config/host',{method:'PUT',data:{...host,username:account.username,password:account.password,passwordConfirmation:account.password,authenticationMethod:'forms',authenticationRequired:'enabled',analyticsEnabled:false,updateAutomatically:false}});
-    const form=new URLSearchParams({username:account.username,password:account.password,rememberMe:'false'});
-    const result=await fetch(endpoints[service]+'/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form,redirect:'manual',signal:AbortSignal.timeout(15000)});
-    if(!result.headers.get('set-cookie') || result.headers.get('location')!=='/')throw new SetupError('not-ready',service+' did not confirm the app sign-in.');
+    if(host.authenticationMethod.toLowerCase()!=='external')throw new SetupError('failed',service+' must start behind the project sign-in before accounts can be prepared.');
   }
   const form=new URLSearchParams({json:JSON.stringify({web_ui_username:account.username,web_ui_password:account.password,bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:false,upnp:false,web_ui_upnp:false})});
   const result=await fetch(endpoints.qbittorrent+'/api/v2/app/setPreferences',{method:'POST',headers:{Authorization:'Bearer qbt_'+key('qbittorrent'),'Content-Type':'application/x-www-form-urlencoded'},body:form,signal:AbortSignal.timeout(15000)});
@@ -98,7 +95,7 @@ async function managerConnections(quality=settings().quality){
     const servers=await request('seerr','/api/v1/settings/'+service);
     const current=servers.find(server=>server.name==='Arrchive '+service);
     const endpoint=new URL(endpoints[service]);
-    const data={tags:[],is4k:false,isDefault:true,syncEnabled:true,preventSearch:false,tagRequests:false,overrideRule:[],...(service==='radarr'?{minimumAvailability:'released'}:{seriesType:'standard',animeSeriesType:'anime',enableSeasonFolders:true}),...current,name:'Arrchive '+service,hostname:endpoint.hostname,port:Number(endpoint.port),useSsl:false,baseUrl:'',apiKey:key(service),activeProfileId:profile.id,activeProfileName:profile.name,activeDirectory:folder};
+    const data={tags:[],is4k:false,isDefault:true,syncEnabled:true,preventSearch:false,tagRequests:false,overrideRule:[],...(service==='radarr'?{minimumAvailability:'released'}:{seriesType:'standard',animeSeriesType:'anime',enableSeasonFolders:true}),...current,name:'Arrchive '+service,hostname:endpoint.hostname,port:Number(endpoint.port),useSsl:false,baseUrl:endpoint.pathname,apiKey:key(service),activeProfileId:profile.id,activeProfileName:profile.name,activeDirectory:folder};
     delete data.id;
     if(!current)await request('seerr','/api/v1/settings/'+service,{method:'POST',data});
     else if(Object.keys(data).some(field=>JSON.stringify(current[field])!==JSON.stringify(data[field])))await request('seerr','/api/v1/settings/'+service+'/'+current.id,{method:'PUT',data});
@@ -120,7 +117,7 @@ function publicUrls(){
   if(!/^[a-z0-9.-]+$/i.test(host) || !['http','https'].includes(scheme))throw new SetupError('failed','The app address is invalid.');
   const dot=host.indexOf('.');
   const first=dot<0?host:host.slice(0,dot),domain=dot<0?'':host.slice(dot);
-  return Object.fromEntries(['watch','requests','sources','movies','series','downloads'].map(suffix=>[suffix,scheme+'://'+first+'-'+suffix+domain+'/']));
+  return Object.fromEntries(['watch','requests','sources','movies','series','downloads'].map(suffix=>[suffix,['sources','movies','series'].includes(suffix)?scheme+'://'+host+'/'+suffix+'/':scheme+'://'+first+'-'+suffix+domain+'/']));
 }
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;

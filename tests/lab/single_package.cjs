@@ -27,7 +27,7 @@ async function request(id,route,{method='GET',data,headers={}}={}){
   const app=apps.get(id);
   if(id==='qbittorrent')headers={...headers,Authorization:'Bearer qbt_'+secrets.qbittorrentKey,Host:'qbittorrent:8080'};
   else if(id!=='arrchive' && id!=='jellyfin')headers={...headers,'X-Api-Key':secrets[id+'Key']};
-  const response=await fetch('http://'+app.ip+':'+app.service.internalPort+route,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
+  const response=await fetch('http://'+app.ip+':'+app.service.internalPort+(app.service.env?.MOS_URL_BASE||'')+route,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
   assert(response.ok,id+' '+route+' returned '+response.status);
   const text=await response.text();try{return JSON.parse(text);}catch{return text;}
 }

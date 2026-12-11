@@ -1,7 +1,7 @@
 #!/bin/bash
 set -uo pipefail
 umask 027
-api="http://127.0.0.1:${MOS_ARR_PORT}/api/v${MOS_ARR_API_VERSION}"
+api="http://127.0.0.1:${MOS_ARR_PORT}${MOS_URL_BASE}/api/v${MOS_ARR_API_VERSION}"
 request() {
   curl --silent --fail --max-time 12 -X "$1" -H 'Content-Type: application/json' \
     -H @<(printf 'X-Api-Key: %s\n' "$MOS_API_KEY") --data-binary @- "$api$2"

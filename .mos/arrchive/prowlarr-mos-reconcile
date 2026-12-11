@@ -1,6 +1,6 @@
 #!/bin/bash
 set -uo pipefail
-api=http://127.0.0.1:9696/api/v1
+api=http://127.0.0.1:9696${MOS_URL_BASE}/api/v1
 request() { curl --silent --fail --max-time 12 -X "$1" -H 'Content-Type: application/json' -H @<(printf 'X-Api-Key: %s\n' "$MOS_API_KEY") --data-binary @- "$api$2"; }
 reconcile() {
   request GET /system/status </dev/null >/dev/null 2>&1 || return 1
@@ -20,7 +20,7 @@ reconcile() {
     else schema=$current; fi
     desired=$(printf '%s' "$schema" | jq --arg name "Arrchive $implementation" --arg url "$url" --rawfile key <(printf '%s' "$key") '
       .name=$name | .syncLevel="fullSync" | .fields |= map(
-        if .name=="prowlarrUrl" then .value="http://prowlarr:9696"
+        if .name=="prowlarrUrl" then .value="http://prowlarr:9696/sources"
         elif .name=="baseUrl" then .value=$url
         elif .name=="apiKey" then .value=$key else . end)') || return 1
     printf '%s' "$desired" | request POST /applications/test >/dev/null || return 1
