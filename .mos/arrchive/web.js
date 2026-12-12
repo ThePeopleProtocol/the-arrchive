@@ -77,7 +77,7 @@ async function refreshSources(){
       const section=document.createElement('section'),heading=document.createElement('h3'),info=document.createElement('p'),list=document.createElement('ul'),button=document.createElement('button');
       heading.textContent=title;info.textContent=description;
       for(const source of state.sources.filter(item=>item.preset===preset)){
-        const item=document.createElement('li');item.textContent=source.name+' ? '+source.note;list.append(item);
+        const item=document.createElement('li');item.textContent=source.name+': '+source.note;list.append(item);
       }
       button.textContent=title;button.dataset.sourcePreset=preset;
       button.addEventListener('click',async()=>{
