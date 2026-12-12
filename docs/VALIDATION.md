@@ -2,6 +2,54 @@
 
 ## Current single-package prototype
 
+### Public source presets - 2026-12-12
+
+Package 0.3.4 introduced two explicit, administrator-only public-source presets
+and retained manual Prowlarr management. Package 0.3.5 fixes a description separator
+found during mobile screenshot review. Policy and limitations are documented in
+[SOURCE_PRESETS.md](SOURCE_PRESETS.md). No catalog push or public message was made.
+
+- Catalog validation and all 12 local tests passed. New tests cover failure
+  isolation, duplicate avoidance across retries/presets, authorization revocation,
+  single-job behavior and changed upstream secondary hosts.
+- Unsaved tests against lab Prowlarr 3.1.0.5799 passed for showRSS, SubsPlease,
+  Anime Tosho, Nyaa.si and YTS. Internet Archive timed out; EZTV and 1337x failed
+  native validation on this connection. Before/after source records were identical.
+  These tests saved nothing and requested no sync or media download.
+- The isolated eight-service 0.3.4 package passed real Prowlarr test/save/sync and
+  repeated setup against a private Torznab fixture, without duplicate records.
+  A Seerr request downloaded generated test bars through qBittorrent, automatically
+  imported via Radarr with hardlinks, and played through Jellyfin byte-range streaming.
+- The same run passed account provisioning/repeat, quality presets, shared-session
+  gateway checks, downloader proxy spoof rejection, read-only media access,
+  independent logouts, Quick Connect, password rotation, partial-reset recovery,
+  disabled-user revocation, restart and credential-log checks. Fixture cleanup passed.
+- Native MOS update 0.3.3 to 0.3.4 preserved the instance, selected media folder,
+  configuration and machine secrets, and verified the installed package digest.
+- Native HTTPS browser checks passed preset visibility, viewer denial, invalid
+  preset and cross-origin rejection, without adding owner sources. The full suite
+  also passed live Servarr interfaces, qBittorrent, mobile overflow/image checks,
+  reconnect, role revocation, logout and fail-closed authentication outage checks.
+  Three scans each inspected eight services/logs and 752 state files without
+  finding generated plaintext passwords or machine keys in logs.
+- Native patch update 0.3.4 to 0.3.5 passed the same configuration/digest/folder
+  preservation assertions. A focused desktop/mobile browser recheck verified all
+  eight source descriptions, both buttons, corrected punctuation and no horizontal
+  overflow. No source button was pressed on the owner's installed stack.
+- Final before/after hashes matched for existing sources, movie/series records,
+  quality profiles, player users/key and downloader account; Balanced remained set.
+  Temporary users were cleaned up and the development catalog source removed.
+
+The owner's single source, one movie, Balanced profile and credentials were not
+used for generated downloads. Native backup `a390adcb-63fb-4662-8814-e77f362f97c0`
+completed before updates and passed integrity validation
+`84c757ae-d912-4c04-8b8e-dac9f8157bdb`.
+
+The previously reported Seerr retained-session behavior remains an upstream
+limitation. Source presets do not change Seerr/Jellyfin authentication or implement
+OIDC. Availability, file safety, rights and current operator conduct are not
+guaranteed by a passing connection test.
+
 ### Password/session lifecycle, downloader and TV access ? 2026-12-12
 
 Package 0.3.3 extends the supported gateway model to qBittorrent at `/downloads/`.
