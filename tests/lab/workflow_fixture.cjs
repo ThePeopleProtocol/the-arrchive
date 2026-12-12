@@ -58,10 +58,20 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
       const schema=(await request('prowlarr','/api/v1/indexer/schema')).find(row=>row.name==='Generic Torznab');assert(schema);
       const profile=(await request('prowlarr','/api/v1/appprofile')).find(row=>row.enableAutomaticSearch);assert(profile);
       const indexer={...schema,name:'Arrchive generated fixture '+path.basename(root),enable:true,priority:25,appProfileId:profile.id,fields:schema.fields.map(field=>({...field,...(field.name==='baseUrl'?{value:base}:field.name==='apiKey'?{value:'lab-fixture-only'}:{})}))};
-      await request('prowlarr','/api/v1/indexer/test',{method:'POST',data:indexer});
-      const created=await request('prowlarr','/api/v1/indexer',{method:'POST',data:indexer});
+      const {createSetup,identity}=require('../../.mos/arrchive/source-setup.cjs');
+      const setup=createSetup({authorized:async()=>true,catalog:[{preset:'selected',id:identity(indexer),name:indexer.name,url:base}],request:async(service,route,options)=>{
+        if(route.endsWith('/schema'))return [indexer];
+        if(route.endsWith('/appprofile'))return [profile];
+        return request(service,route,options);
+      }});
+      setup.start('selected');await until('Automatic source setup completes',async()=>assert(!setup.snapshot().running));
+      assert.equal(setup.snapshot().results[0].status,'added');
+      const created=(await request('prowlarr','/api/v1/indexer')).find(row=>row.name===indexer.name);assert(created);
       await onArtifact({kind:'indexer',id:created.id,name:created.name});
-      await request('prowlarr','/api/v1/command',{method:'POST',data:{name:'ApplicationIndexerSync',forceSync:true}});
+      setup.start('selected');await until('Repeated source setup completes',async()=>assert(!setup.snapshot().running));
+      assert.equal(setup.snapshot().results[0].status,'already configured');
+      assert.equal((await request('prowlarr','/api/v1/indexer')).filter(row=>row.name===indexer.name).length,1);
+      console.log('SOURCE_SETUP_NATIVE_TEST_SAVE_SYNC_AND_IDEMPOTENCE_PASSED');
       await until('Prowlarr synchronizes the generated source',async()=>assert((await request(media.manager,'/api/v3/indexer')).some(row=>row.name.startsWith(indexer.name))));
       console.log('WORKFLOW_INDEXER_SYNCHRONIZED');
     }

@@ -34,6 +34,8 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await anonymous.close();console.log('ANONYMOUS_API_KEY_FORGERY_AND_LEGACY_ROUTE_CHECKS_PASSED');
     const viewer=await browser.newContext();const viewerPage=await signIn(viewer,identities.viewer);
     await expect(viewerPage.locator('#content')).toBeVisible();await expect(viewerPage.locator('#sources')).toBeHidden();
+    assert.equal((await viewer.request.get(origin+'/api/source-setup')).status(),403);
+    assert.equal((await viewer.request.post(origin+'/api/source-setup',{headers:{Origin:origin},data:{preset:'selected'}})).status(),403);
     for(const [prefix,id,version]of paths)assert.equal((await viewer.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),403);
     assert.equal((await viewer.request.get(origin+'/downloads/api/v2/app/version')).status(),403);
     await viewerPage.locator('#devices summary').click();
@@ -55,6 +57,14 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     const first=await admin.newPage();register(first);await first.goto(origin+'/sources/settings/indexers');
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
+    const sourceHome=await admin.newPage();await sourceHome.goto(origin+'/');
+    await expect(sourceHome.getByRole('button',{name:'Add selected public sources',exact:true})).toBeVisible();
+    await expect(sourceHome.getByRole('button',{name:'Add additional public sources',exact:true})).toBeVisible();
+    await expect(sourceHome.locator('#source-presets')).toContainText('Historical user-data disclosure concerns');
+    const policy=await admin.request.get(origin+'/api/source-setup');assert.equal(policy.status(),200);assert.equal((await policy.json()).sources.length,8);
+    assert.equal((await admin.request.post(origin+'/api/source-setup',{headers:{Origin:origin},data:{preset:'unlisted'}})).status(),400);
+    assert.equal((await admin.request.post(origin+'/api/source-setup',{headers:{Origin:'https://foreign.example'},data:{preset:'selected'}})).status(),403);
+    await sourceHome.close();console.log('SOURCE_PRESET_UI_AND_ACCESS_CHECKS_PASSED_WITHOUT_ADDING_SOURCES');
     for(const [prefix,id,version]of paths){
       const page=await admin.newPage();register(page);await page.goto(origin+'/'+prefix+'/');await expect(page).toHaveTitle(new RegExp(id,'i'));
       const response=await admin.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}});assert.equal(response.status(),200);

@@ -31,6 +31,7 @@ async function refresh({updateQuality=true}={}){
     const missing=[status.searchable.movies===0?'movies':null,status.searchable.series===0?'series':null].filter(Boolean);
     if(missing.length)document.querySelector('#sources-status').textContent=status.sources+' source'+(status.sources===1?' is':'s are')+' configured, but automatic search is not enabled for '+missing.join(' and ')+'. Open Prowlarr to check source categories, availability and application sync.';
   }
+  if(status.canManage)await refreshSources();
   document.querySelector('#services-status').textContent=status.ready?'All services are reachable.':!status.storage?'Media storage is unavailable. Check your selected drive in MOS.':'Some services are still starting or unavailable. Check the app in MOS.';
 }
 document.querySelector('#login').addEventListener('submit',async event=>{
@@ -65,3 +66,29 @@ async function updateStatus(){
 setInterval(()=>void updateStatus(),15000);
 window.addEventListener('focus',()=>void updateStatus());
 document.addEventListener('visibilitychange',()=>void updateStatus());
+
+async function refreshSources(){
+  const state=await api('source-setup'),container=document.querySelector('#source-presets');
+  if(!container.children.length){
+    for(const [preset,title,description]of [
+      ['selected','Add selected public sources','Selected for clearer provenance and fewer identified concerns. These sources may still log activity or contain harmful or copyrighted material. Nothing is guaranteed.'],
+      ['additional','Add additional public sources','Broader coverage, with historical privacy concerns, less certain moderation or other reputation concerns. Review the sources below before adding.']
+    ]){
+      const section=document.createElement('section'),heading=document.createElement('h3'),info=document.createElement('p'),list=document.createElement('ul'),button=document.createElement('button');
+      heading.textContent=title;info.textContent=description;
+      for(const source of state.sources.filter(item=>item.preset===preset)){
+        const item=document.createElement('li');item.textContent=source.name+' ? '+source.note;list.append(item);
+      }
+      button.textContent=title;button.dataset.sourcePreset=preset;
+      button.addEventListener('click',async()=>{
+        for(const control of container.querySelectorAll('button'))control.disabled=true;
+        try{await api('source-setup','POST',{preset});await refreshSources();}
+        catch(error){notice(error.message);for(const control of container.querySelectorAll('button'))control.disabled=false;}
+      });
+      section.append(heading,info,list,button);container.append(section);
+    }
+  }
+  for(const button of container.querySelectorAll('button'))button.disabled=Boolean(state.job?.running);
+  document.querySelector('#source-job').textContent=state.job?
+    (state.job.running?'Checking sources. You can leave this page open. ':'Finished. ')+state.job.results.map(item=>item.name+': '+item.status).join('; ')+'. Application sync: '+state.job.sync+'.':'';
+}

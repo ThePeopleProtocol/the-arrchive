@@ -4,6 +4,13 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const runtime=require('./runtime.cjs');
 const {returnPath,authorizeSession,authorizeAdministrator}=require('./admin-session.cjs');
+const {sources,createSetup}=require('./source-setup.cjs');
+let sourceOwner=null;
+const sourceSetup=createSetup({request:runtime.request,authorized:async()=>{
+  if(!sourceOwner||session(sourceOwner.request)!==sourceOwner.session)return false;
+  const user=await verifyIdentity(sourceOwner.session);
+  return session(sourceOwner.request)===sourceOwner.session&&user.Policy?.IsAdministrator===true&&!user.Policy?.IsDisabled;
+}});
 const sessions=new Map(),attempts=new Map();
 const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
 let work=Promise.resolve();
@@ -130,6 +137,17 @@ const server=http.createServer(async(request,response)=>{
         searchable={movies:enabled(movies),series:enabled(series)};
       }catch{}
       send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,searchable,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+    }
+    if(url.pathname==='/api/source-setup'){
+      const access=await administrator(signedIn);
+      if(access!==200){send(response,access,{error:'Only the project administrator can manage sources.'});return;}
+      if(request.method==='GET'){send(response,200,{sources,job:sourceSetup.snapshot()});return;}
+      if(request.method==='POST'){
+        const input=await body(request);
+        if(!['selected','additional'].includes(input.preset)){send(response,400,{error:'Choose a listed source preset.'});return;}
+        if(!sourceSetup.snapshot()?.running)sourceOwner={request,session:signedIn};
+        send(response,202,{job:sourceSetup.start(input.preset)});return;
+      }
     }
     if(request.method==='PUT' && url.pathname==='/api/quality'){
       const access=await administrator(signedIn);
