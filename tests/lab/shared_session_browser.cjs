@@ -36,8 +36,8 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await expect(viewerPage.locator('#content')).toBeVisible();await expect(viewerPage.locator('#sources')).toBeHidden();
     for(const [prefix,id,version]of paths)assert.equal((await viewer.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),403);
     await viewer.close();console.log('VIEWER_ADMINISTRATIVE_ACCESS_REJECTED');
-    const admin=await browser.newContext(),errors=[],live={};admin.setDefaultTimeout(20000);
-    const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];socket.on('framereceived',()=>{live[prefix]=true;});});};
+    const admin=await browser.newContext(),errors=[],live={},connections={};admin.setDefaultTimeout(20000);
+    const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];connections[prefix]=(connections[prefix]||0)+1;socket.on('framereceived',()=>{live[prefix]=true;});});};
     const first=await admin.newPage();register(first);await first.goto(origin+'/sources/settings/indexers');
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
@@ -48,6 +48,9 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     }
     await expect.poll(()=>paths.every(([prefix])=>live[prefix]),{timeout:30000}).toBe(true);
     console.log('ONE_SIGNIN_DEEP_LINK_AND_THREE_LIVE_NATIVE_INTERFACES_PASSED');
+    const established={...connections};
+    await expect.poll(()=>paths.every(([prefix])=>connections[prefix]>established[prefix]),{timeout:90000}).toBe(true);
+    console.log('BOUNDED_LIVE_CONNECTIONS_RECONNECT_WITHOUT_ANOTHER_SIGNIN');
     const endpoint=origin+'/sources/api/v1/tag',headers={'X-Api-Key':identities.keys.prowlarr,Origin:origin};
     assert.equal((await admin.request.post(endpoint,{headers:{...headers,Origin:'https://foreign.example'},data:{label:'must-not-exist'}})).status(),403);
     const missingOrigin=await admin.request.post(endpoint,{headers:{'X-Api-Key':identities.keys.prowlarr},data:{label:'project-session-missing-origin-'+Date.now()}});
