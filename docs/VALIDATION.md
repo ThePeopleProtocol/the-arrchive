@@ -2,6 +2,83 @@
 
 ## Current single-package prototype
 
+### Password/session lifecycle, downloader and TV access ? 2026-12-12
+
+Package 0.3.3 extends the supported gateway model to qBittorrent at `/downloads/`.
+Only the current gateway private IPv4 `/32` is trusted by qBittorrent; forwarded
+client addresses and localhost bypass are disabled. The previous downloads host
+redirects through the project. Viewer sessions, unauthenticated API keys and
+forged proxy headers are denied. Native downloader logout ends that project
+session. Jellyfin and Seerr still have independent browser sessions; Watch and
+Discover remain public navigation links with that distinction stated explicitly.
+
+MOS account changes persist a revocation epoch before changing credentials.
+Partial failure blocks new project sign-ins until a successful retry. All project
+users now receive current-identity validation, including viewers, and each login
+has its own player token/device. Logout revokes that token. Queued quality writes
+revalidate before execution. The authenticated TV section supplies server URLs,
+the current username, copy buttons and official Jellyfin Quick Connect approval.
+Pairing is restricted to the signed-in user and checks origin, input and attempts.
+Upstream logos and full licence notices ship locally; desktop and mobile layouts
+were inspected, and the 390px mobile check found no horizontal overflow.
+
+Eight local regression tests and MOS's actual external-package gates pass.
+The real isolated eight-service qualification passed account creation/repetition,
+manager and downloader session gates, origin/key/header rejection, a native
+qBittorrent settings write, independent-session logout, owner-password rotation,
+old-password rejection, revocation of native and paired player tokens, viewer
+disabling, partial-reset failure/recovery and restart invalidation. The generated
+movie workflow passed real Prowlarr synchronization, automatic release selection,
+qBittorrent transfer, Radarr hardlink import and Jellyfin byte-range streaming.
+It used fixture-generated media and a fixture indexer, never the owner's source.
+
+The expanded log scan found two upstream behaviours: Jellyfin's informational
+logout messages include access tokens, and Servarr's general console HTTP errors
+can include integration keys. Documented Jellyfin logging configuration now raises
+only its SessionManager category to Warning. Supported Servarr console settings
+disable the general raw feed while preserving native sanitized file logs. The
+final isolated run checked generated passwords, machine keys, test cookies,
+Quick Connect secrets and access tokens in console output, plus native manager
+log files; all passed and its temporary containers, volumes and network were
+removed. No binary patching or database editing was used.
+
+The Seerr bug was independently reproduced: its existing cookie still authorizes
+`/auth/me` after the MOS password reset. Explicit Seerr logout invalidates that
+session. The installed 3.5.2 API has no supported all-session revocation operation;
+this remains an upstream/product limitation, not a passed security requirement.
+Jellyfin Web's silent browser handoff needs a plugin/client-storage integration;
+Seerr's OIDC preview is not a stable contract. Those SSO extensions are held.
+The package reference records the source-setup policy boundary: live Prowlarr
+schema/tests can drive a guided installer, but no provider reputation allowlist
+or automatic tracker installation has been asserted or enabled.
+
+Native update from 0.3.2 to 0.3.3 passed through MOS's normal update transaction
+with an unpublished local candidate, retaining instance identity, stored
+configuration/secrets and Media drive placement. Pre-update native backup
+`e710aa16-f862-4c76-9726-83ea84e6dd92` passed integrity validation. Actual HTTPS
+Chromium checks passed TV pairing as a viewer, temporary-viewer password rotation
+and old-cookie/old-password rejection, all four administrative interfaces without
+another login, manager live reconnection, protected writes, role revocation,
+logout, forged headers and failure when the authentication hub stops. Three
+credential scans covered eight services/logs and 748?750 state/config files with
+no plaintext generated password or machine key in logs. Temporary users and tags
+were removed. The owner's chosen password was never reset; hashes/counts preserve
+one source, one movie, zero series, all source fields/profile assignments, player
+users/key, downloader account verifier and Balanced. Source status now correctly
+flags that the existing source has no automatic movie/series search indexers.
+The temporary development source was removed after testing. Final native backup
+`9e59df57-e256-4791-8f6b-ebfe2c6e192a` passed integrity validation
+`9d650ced-e5ca-40fc-81f5-f8472a7400a9`. After its restart, all eight project
+services were running, HTTPS health reported every component ready, all four
+administrative containers had no direct host bindings, and MOS route bindings
+were loopback-only. The gateway had zero volumes, the downloader retained only
+its gateway `/32` trust, and no isolated containers remained. No push or
+maintainer message was made.
+
+Evidence: `.lab/auth-cycle-native-update.log`, `auth-cycle-native-browser.log`,
+`auth-cycle-owner-before.json`, `auth-cycle-owner-after.json`, the desktop/mobile
+screenshots, and `/home/mos/auth-cycle-isolated-qualified.log` on the lab.
+
 ### Shared browser sessions — 2026-12-12
 
 Package 0.3.2 adds an internal, unprivileged Caddy gateway with no persistent volumes. Prowlarr, Radarr and Sonarr use their supported `External` authentication method and URL bases at `/sources/`, `/movies/` and `/series/`. Caddy's standard `forward_auth` checks the existing project session before forwarding pages, assets, APIs and WebSocket upgrades. Their former standalone hosts redirect to the project paths. No manager has a directly published host port, no native HTML or login page is rewritten, and no MOS platform change or separate identity provider was introduced. Jellyfin, Seerr and qBittorrent retain their existing sign-in. Relevant upstream contracts are documented by [Servarr](https://wiki.servarr.com/prowlarr/settings) and [Caddy](https://caddyserver.com/docs/caddyfile/directives/forward_auth).
