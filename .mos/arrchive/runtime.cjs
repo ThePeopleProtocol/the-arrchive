@@ -82,8 +82,9 @@ async function downloaderProxy(){
   let address;
   try{({address}=await dns.lookup('gateway',{family:4}));}catch{}
   const privateAddress=address&&/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address);
-  const desired={bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:Boolean(privateAddress),bypass_auth_subnet_whitelist:privateAddress?address+'/32':'',web_ui_reverse_proxy_enabled:false};
   const current=await request('qbittorrent','/api/v2/app/preferences');
+  const domains=[...new Set((current.web_ui_domain_list||'').split(';').filter(Boolean).concat(process.env.PUBLIC_HOST||'arrchive.localhost','qbittorrent','localhost','127.0.0.1'))].sort().join(';');
+  const desired={bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:Boolean(privateAddress),bypass_auth_subnet_whitelist:privateAddress?address+'/32':'',web_ui_reverse_proxy_enabled:false,web_ui_domain_list:domains};
   if(Object.keys(desired).every(key=>current[key]===desired[key]))return;
   const response=await fetch(endpoints.qbittorrent+'/api/v2/app/setPreferences',{method:'POST',headers:{Authorization:'Bearer qbt_'+key('qbittorrent'),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({json:JSON.stringify(desired)}),signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw new SetupError('not-ready','The downloader could not prepare its protected gateway.');

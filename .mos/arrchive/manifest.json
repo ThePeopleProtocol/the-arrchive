@@ -217,8 +217,7 @@
                                                                        "TZ":  "Etc/UTC",
                                                                        "MOS_API_KEY":  "${secret.qbittorrentKey}",
                                                                        "WEBUI_PORT":  "8080",
-                                                                       "MOS_PUBLIC_HOST":  "${app.host}",
-                                                                       "MOS_ROUTE_SUFFIX":  "downloads"
+                                                                       "MOS_PUBLIC_HOST":  "${app.host}"
                                                                    },
                                                            "volumes":  [
                                                                            "qbittorrent-config:/config"

@@ -114,8 +114,10 @@ async function main(){
     assert.equal((await throughGateway('/downloads/',{Accept:'text/html'})).status,302);
     assert.equal((await throughGateway('/downloads/api/v2/app/version',{Authorization:'Bearer qbt_'+secrets.qbittorrentKey,'X-Forwarded-For':apps.get('gateway').ip})).status,401);
     assert.equal((await throughGateway('/downloads/',{Cookie:viewerCookie})).status,403);
-    assert.equal((await throughGateway('/downloads/',{Cookie:cookie})).status,200);
-    assert.equal((await throughGateway('/downloads/api/v2/app/version',{Cookie:cookie})).status,200);
+    const downloaderPage=await throughGateway('/downloads/',{Cookie:cookie});
+    assert.equal(downloaderPage.status,200,'Downloader page: '+await downloaderPage.text());
+    const downloaderVersion=await throughGateway('/downloads/api/v2/app/version',{Cookie:cookie});
+    assert.equal(downloaderVersion.status,200,'Downloader API: '+await downloaderVersion.text());
     const directDownloader='http://'+apps.get('qbittorrent').ip+':8080/api/v2/app/version';
     assert.equal((await fetch(directDownloader,{headers:{'X-Forwarded-For':apps.get('gateway').ip,'X-Real-IP':apps.get('gateway').ip}})).status,403,'Untrusted peers cannot impersonate the whitelisted gateway');
     const downloaderPreferences=await request('qbittorrent','/api/v2/app/preferences');

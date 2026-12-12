@@ -122,10 +122,14 @@ const server=http.createServer(async(request,response)=>{
       return;
     }
     if(request.method==='GET' && url.pathname==='/api/status'){
-      const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null;
+      const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null,searchable=null;
       const access=await authorizeSession(signedIn,verifyIdentity);if(access!==200){send(response,access,{error:'Your sign-in could not be confirmed. Please sign in again.'});return;}
-      if(signedIn.administrator)try{sources=(await runtime.request('prowlarr','/api/v1/indexer')).length;}catch{}
-      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+      if(signedIn.administrator)try{
+        const [indexers,movies,series]=await Promise.all([runtime.request('prowlarr','/api/v1/indexer'),runtime.request('radarr','/api/v3/indexer'),runtime.request('sonarr','/api/v3/indexer')]);
+        sources=indexers.length;const enabled=rows=>rows.filter(row=>row.enableAutomaticSearch||row.enableRss).length;
+        searchable={movies:enabled(movies),series:enabled(series)};
+      }catch{}
+      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,searchable,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
     }
     if(request.method==='PUT' && url.pathname==='/api/quality'){
       const access=await administrator(signedIn);
