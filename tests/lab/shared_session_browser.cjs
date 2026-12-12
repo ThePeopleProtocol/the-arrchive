@@ -35,6 +35,19 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     const viewer=await browser.newContext();const viewerPage=await signIn(viewer,identities.viewer);
     await expect(viewerPage.locator('#content')).toBeVisible();await expect(viewerPage.locator('#sources')).toBeHidden();
     for(const [prefix,id,version]of paths)assert.equal((await viewer.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),403);
+    assert.equal((await viewer.request.get(origin+'/downloads/api/v2/app/version')).status(),403);
+    await expect(viewerPage.locator('#device-username')).toHaveValue(identities.viewer.username);
+    await expect(viewerPage.locator('#watch-address')).toHaveValue(new URL(base).origin.replace(/^https:\/\/([^.]+)\./,'https://$1-watch.')+'/');
+    const quick=JSON.parse(await remote('pair-create',{root:identities.root}));
+    await viewerPage.getByLabel('Quick Connect code',{exact:true}).fill(quick.Code);await viewerPage.getByRole('button',{name:'Approve device',exact:true}).click();
+    await expect(viewerPage.locator('#message')).toContainText('Device approved');
+    const paired=JSON.parse(await remote('pair-authenticate',{root:identities.root,secret:quick.Secret}));assert.equal(paired.username,identities.viewer.username);assert.equal(paired.administrator,false);
+    const nextPassword=require('node:crypto').randomBytes(24).toString('base64url');
+    await remote('reset-viewer',{root:identities.root,password:nextPassword});
+    await expect.poll(async()=>(await viewer.request.get(origin+'/api/status')).status(),{timeout:12000}).toBe(401);
+    const rejected=await viewer.request.post(origin+'/api/login',{headers:{Origin:origin},data:identities.viewer});assert.notEqual(rejected.status(),200);
+    identities.viewer.password=nextPassword;await viewerPage.reload();await viewerPage.getByLabel('Email',{exact:true}).fill(identities.viewer.username);await viewerPage.getByLabel('Password',{exact:true}).fill(nextPassword);await viewerPage.getByRole('button',{name:'Sign in',exact:true}).click();await expect(viewerPage.locator('#content')).toBeVisible();
+    console.log('TV_PAIRING_VIEWER_IDENTITY_AND_PASSWORD_REVOCATION_PASSED');
     await viewer.close();console.log('VIEWER_ADMINISTRATIVE_ACCESS_REJECTED');
     const admin=await browser.newContext(),errors=[],live={},connections={};admin.setDefaultTimeout(20000);
     const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];connections[prefix]=(connections[prefix]||0)+1;socket.on('framereceived',()=>{live[prefix]=true;});});};
@@ -48,6 +61,12 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     }
     await expect.poll(()=>paths.every(([prefix])=>live[prefix]),{timeout:30000}).toBe(true);
     console.log('ONE_SIGNIN_DEEP_LINK_AND_THREE_LIVE_NATIVE_INTERFACES_PASSED');
+    const downloads=await admin.newPage();register(downloads);await downloads.goto(origin+'/downloads/');await expect(downloads).toHaveTitle(/qbittorrent/i);
+    assert.equal((await admin.request.get(origin+'/downloads/api/v2/app/version')).status(),200);
+    assert.equal((await admin.request.get(origin+'/downloads/api/v2/app/version',{headers:{Origin:'https://foreign.example','X-Forwarded-For':'127.0.0.1'}})).status(),403);
+    assert.equal((await anonymousDownload()).status(),401);
+    async function anonymousDownload(){const context=await browser.newContext();try{return await context.request.get(origin+'/downloads/api/v2/app/version',{headers:{'X-Forwarded-For':'127.0.0.1'}});}finally{await context.close();}}
+    console.log('ONE_SIGNIN_NATIVE_DOWNLOADER_AND_FORGED_HEADER_REJECTION_PASSED');
     const established={...connections};
     await expect.poll(()=>paths.every(([prefix])=>connections[prefix]>established[prefix]),{timeout:90000}).toBe(true);
     console.log('BOUNDED_LIVE_CONNECTIONS_RECONNECT_WITHOUT_ANOTHER_SIGNIN');
@@ -66,6 +85,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await remote('promote',{root:identities.root});await admin.close();
     const renewed=await browser.newContext();const home=await signIn(renewed,identities.admin);await expect(home.locator('#content')).toBeVisible();
     await home.getByRole('button',{name:'Sign out',exact:true}).click();await expect(home.locator('#sign-in')).toBeVisible();
+    assert.equal((await renewed.request.get(origin+'/downloads/api/v2/app/version')).status(),401);
     for(const [prefix,id,version]of paths)assert.equal((await renewed.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),401);
     await renewed.close();console.log('ROLE_REVOCATION_AND_SHARED_LOGOUT_PASSED');
     assert.deepEqual(errors,[],'Native interface JavaScript errors');

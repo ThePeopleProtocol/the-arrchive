@@ -9,7 +9,7 @@ const inspect=id=>JSON.parse(execFileSync('docker',['inspect',container(id)],{en
 const player=inspect('jellyfin'),ip=Object.values(player.NetworkSettings.Networks)[0].IPAddress;
 const key=JSON.parse(execFileSync('docker',['exec',container('arrchive'),'cat','/app/config/arrchive-jellyfin-key.json'],{encoding:'utf8'})).token;
 async function api(route,method='GET',data){
-  const response=await fetch('http://'+ip+':8096'+route,{method,headers:{'Content-Type':'application/json',Authorization:'MediaBrowser Token="'+key+'"'},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
+  const response=await fetch('http://'+ip+':8096'+route,{method,headers:{'Content-Type':'application/json',Authorization:'MediaBrowser Client="Project validation", Device="Test TV", DeviceId="project-validation", Version="1", Token="'+key+'"'},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
   assert(response.ok,'Identity fixture API returned '+response.status);
   const text=await response.text();return text?JSON.parse(text):null;
 }
@@ -44,8 +44,21 @@ async function cleanup(root){
       process.stdout.write(JSON.stringify(identities));
     }catch(error){await cleanup(root);throw error;}
   }else{
-    const {root}=await input();const users=journal(root);
+    const payload=await input(),{root}=payload;const users=journal(root);
     if(action==='cleanup')await cleanup(root);
+    else if(action==='pair-create')process.stdout.write(JSON.stringify(await api('/QuickConnect/Initiate','POST')));
+    else if(action==='pair-authenticate'){
+      assert(typeof payload.secret==='string'&&/^[a-f0-9]{16,128}$/i.test(payload.secret));
+      const authenticated=await api('/Users/AuthenticateWithQuickConnect','POST',{Secret:payload.secret});
+      assert(users.some(user=>user.id===authenticated.User.Id));
+      const response=await fetch('http://'+ip+':8096/Sessions/Logout',{method:'POST',headers:{Authorization:'MediaBrowser Token="'+authenticated.AccessToken+'"'}});assert(response.ok);
+      process.stdout.write(JSON.stringify({username:authenticated.User.Name,administrator:authenticated.User.Policy.IsAdministrator}));
+    }
+    else if(action==='reset-viewer'){
+      assert(typeof payload.password==='string'&&payload.password.length>=20&&payload.password.length<100);
+      const user=await api('/Users/'+users[1].id);assert.equal(user.Name,users[1].username);
+      await api('/Users/Password?userId='+users[1].id,'POST',{NewPw:payload.password});
+    }
     else {assert(['promote','demote'].includes(action));await policy(users[0].id,action==='promote');}
   }
 })().catch(()=>{console.error('Temporary identity fixture failed.');process.exitCode=1;});

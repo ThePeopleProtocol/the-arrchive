@@ -96,7 +96,7 @@ async function main(){
     assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
     const gateway='http://'+apps.get('gateway').ip+':8080';
     const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{
-      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...headers}},res=>{
+      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...(data?{'Content-Length':Buffer.byteLength(data)}:{}),...headers}},res=>{
         let text='';res.on('data',chunk=>{text+=chunk;});res.on('end',()=>resolve({status:res.statusCode,headers:{get:name=>res.headers[name]},text:async()=>text}));
       });req.on('error',reject);if(data)req.write(data);req.end();
     });
@@ -125,7 +125,8 @@ async function main(){
     const category='project-gateway-'+Date.now();
     const categoryHeaders={Cookie:cookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/x-www-form-urlencoded'};
     assert.equal((await throughGateway('/downloads/api/v2/torrents/createCategory',{...categoryHeaders,Origin:'http://foreign.test'},'POST','category='+category)).status,403);
-    assert.equal((await throughGateway('/downloads/api/v2/torrents/createCategory',categoryHeaders,'POST','category='+category)).status,200);
+    const categoryResponse=await throughGateway('/downloads/api/v2/torrents/createCategory',categoryHeaders,'POST','category='+category+'&savePath=');
+    assert.equal(categoryResponse.status,200,'Create downloader category: '+await categoryResponse.text());
     assert(Object.hasOwn(await request('qbittorrent','/api/v2/torrents/categories'),category));
     assert.equal((await throughGateway('/downloads/api/v2/torrents/removeCategories',categoryHeaders,'POST','categories='+category)).status,200);
     console.log('QBITTORRENT_EXACT_PROXY_SHARED_SESSION_AND_SPOOF_REJECTION_PASSED');
