@@ -71,7 +71,7 @@ async function refreshSources(){
   const state=await api('source-setup'),container=document.querySelector('#source-presets');
   if(!container.children.length){
     for(const [preset,title,description]of [
-      ['selected','Add selected public sources','Selected for clearer provenance and fewer identified concerns. These sources may still log activity or contain harmful or copyrighted material. Nothing is guaranteed.'],
+      ['selected','Add selected public sources','Selected for clearer provenance and fewer identified concerns. These sources may still log activity or contain harmful or copyrighted material. Nothing is guaranteed. Mostly TV and anime; general movie coverage is limited.'],
       ['additional','Add additional public sources','Broader coverage, with historical privacy concerns, less certain moderation or other reputation concerns. Review the sources below before adding.']
     ]){
       const section=document.createElement('section'),heading=document.createElement('h3'),info=document.createElement('p'),list=document.createElement('ul'),button=document.createElement('button');
