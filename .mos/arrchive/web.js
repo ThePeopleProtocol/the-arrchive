@@ -22,6 +22,9 @@ async function refresh({updateQuality=true}={}){
   document.querySelector('#sign-in').hidden=true;document.querySelector('#content').hidden=false;
   for(const element of document.querySelectorAll('[data-admin]'))element.hidden=!status.canManage;
   for(const [name,url]of Object.entries(status.urls))document.getElementById(name).href=url;
+  document.querySelector('#watch-address').value=status.urls.watch;
+  document.querySelector('#requests-address').value=status.urls.requests;
+  document.querySelector('#device-username').value=status.username;
   if(updateQuality)document.querySelector('#quality').value=status.quality;
   document.querySelector('#sources-status').textContent=status.sources===null?'Sources could not be checked. Open Prowlarr for details.':status.sources===0?'Add a source to enable automatic downloads.':status.sources+' source'+(status.sources===1?' is':'s are')+' configured. Check Prowlarr for source health.';
   document.querySelector('#services-status').textContent=status.ready?'All services are reachable.':!status.storage?'Media storage is unavailable. Check your selected drive in MOS.':'Some services are still starting or unavailable. Check the app in MOS.';
@@ -37,6 +40,11 @@ document.querySelector('#quality-form').addEventListener('submit',async event=>{
   catch(error){notice(error.message);}finally{button.disabled=false;quality.disabled=false;button.textContent='Save quality';}
 });
 document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(error){notice(error.message);}});
+for(const button of document.querySelectorAll('[data-copy]'))button.addEventListener('click',async()=>{
+  const field=document.getElementById(button.dataset.copy);
+  try{await navigator.clipboard.writeText(field.value);notice('Copied.');}
+  catch{field.focus();field.select();notice('Select and copy the highlighted value.');}
+});
 void refresh().then(continueToService).catch(()=>{});
 async function updateStatus(){
   if(!signedIn || refreshing || document.hidden)return;

@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.3.2",
-    "appVersion":  "0.3.2",
+    "version":  "0.3.3",
+    "appVersion":  "0.3.3",
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
                           "amd64",
@@ -353,6 +353,13 @@
                          "qbittorrent-entrypoint.sh",
                          "qbittorrent-mos-reconcile",
                          "web.js",
-                         "web.css"
+                         "web.css",
+                         "brand/jellyfin.svg",
+                         "brand/seerr.svg",
+                         "brand/radarr.svg",
+                         "brand/sonarr.svg",
+                         "brand/prowlarr.svg",
+                         "brand/qbittorrent.svg",
+                         "brand/CREDITS.md"
                      ]
 }

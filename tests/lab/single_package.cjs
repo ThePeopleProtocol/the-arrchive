@@ -72,12 +72,11 @@ async function main(){
       console.log('SERVICE_STARTED '+id);
     }
     await until('All package services become ready',async()=>assert((await request('arrchive','/health')).ready));
-    const input=JSON.stringify(account)+'\n';
-    const provision=()=>new Promise((resolve,reject)=>{
-      const child=require('node:child_process').spawn('docker',['exec','-i',apps.get('arrchive').container,'/usr/local/bin/mos-account'],{stdio:['pipe','pipe','pipe']});
+    const provision=(extraEnv=[])=>new Promise((resolve,reject)=>{
+      const child=require('node:child_process').spawn('docker',['exec','-i',...extraEnv.flatMap(value=>['-e',value]),apps.get('arrchive').container,'/usr/local/bin/mos-account'],{stdio:['pipe','pipe','pipe']});
       let output='';child.stdout.on('data',data=>{output+=data;});child.stderr.resume();
       child.on('error',reject);child.on('close',code=>{try{assert.equal(code,0,'Account command refused setup: '+output);assert.equal(JSON.parse(output).result,'updated');resolve();}catch(error){reject(error);}});
-      child.stdin.end(input);
+      child.stdin.end(JSON.stringify(account)+'\n');
     });
     await provision();await provision();console.log('ACCOUNT_PROVISION_AND_REPEAT_PASSED');
     const playerKey=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token;
@@ -159,6 +158,7 @@ async function main(){
       await request('arrchive','/api/quality',{method:'PUT',data:{quality:'balanced'},headers});
       console.log('EXISTING_TITLE_PROFILE_PRESERVED');
     }
+    await require('./auth_cycle.cjs')({apps,account,run,request,until,redactions,provision,hub,cookie,playerKey});
     await run('docker',['restart',apps.get('arrchive').container]);
     await until('Hub returns after restart',async()=>assert((await request('arrchive','/health')).ready));
     assert.equal((await fetch(hub+'/api/status',{headers:{Cookie:cookie}})).status,401);

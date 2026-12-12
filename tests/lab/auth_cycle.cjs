@@ -1,0 +1,43 @@
+const assert=require('node:assert/strict'),crypto=require('node:crypto');
+module.exports=async({apps,account,run,request,until,redactions,provision,hub,cookie,playerKey})=>{
+  const origin='http://arrchive.fixture.test';
+  const login=async(who=account)=>{
+    const response=await fetch(hub+'/api/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(who)});
+    return {status:response.status,cookie:response.headers.get('set-cookie')?.split(';')[0]};
+  };
+  const status=c=>fetch(hub+'/api/status',{headers:{Cookie:c}}).then(r=>r.status);
+  const first=await login(),second=await login();assert.equal(first.status,200);assert.equal(second.status,200);assert.notEqual(first.cookie,second.cookie);
+  assert.equal((await fetch(hub+'/api/logout',{method:'POST',headers:{Origin:origin,Cookie:first.cookie,'Content-Type':'application/json'},body:'{}'})).status,200);
+  assert.equal(await status(first.cookie),401);assert.equal(await status(second.cookie),200);
+  console.log('INDEPENDENT_PROJECT_SESSIONS_AND_LOCAL_LOGOUT_PASSED');
+  const seerr='http://'+apps.get('seerr').ip+':5055';
+  const discovery=await fetch(seerr+'/api/v1/auth/jellyfin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:account.username,password:account.password,serverType:2})});
+  assert.equal(discovery.status,200);const discoveryCookie=discovery.headers.get('set-cookie').split(';')[0];redactions.push(discoveryCookie);
+  const player=await request('jellyfin','/Users/AuthenticateByName',{method:'POST',data:{Username:account.username,Pw:account.password},headers:{Authorization:'MediaBrowser Client="Lifecycle fixture", Device="Test", DeviceId="'+crypto.randomUUID()+'", Version="1"'}});redactions.push(player.AccessToken);
+  const playerMe=token=>fetch('http://'+apps.get('jellyfin').ip+':8096/Users/Me',{headers:{Authorization:'MediaBrowser Token="'+token+'"'}}).then(r=>r.status);
+  const old=account.password;account.password=crypto.randomBytes(24).toString('base64url');redactions.push(account.password);
+  await provision();
+  for(const c of [cookie,second.cookie])assert.equal(await status(c),401,'MOS reset must revoke every project session');
+  assert.equal(await playerMe(player.AccessToken),401,'Password reset must revoke the old native player token');
+  assert.notEqual((await login({...account,password:old})).status,200);
+  assert.equal((await login()).status,200);
+  // This is an upstream limitation, not a passed security requirement.
+  const retained=await fetch(seerr+'/api/v1/auth/me',{headers:{Cookie:discoveryCookie}});
+  assert.equal(retained.status,200);console.log('UPSTREAM_LIMITATION_REPRODUCED_SEERR_RETAINS_SESSION_AFTER_PASSWORD_RESET');
+  assert.equal((await fetch(seerr+'/api/v1/auth/logout',{method:'POST',headers:{Cookie:discoveryCookie}})).status,200);
+  assert.notEqual((await fetch(seerr+'/api/v1/auth/me',{headers:{Cookie:discoveryCookie}})).status,200);
+  console.log('PASSWORD_ROTATION_OLD_PASSWORD_AND_OLD_PLAYER_TOKEN_REJECTED');
+  const beforeFailure=await login();assert.equal(beforeFailure.status,200);
+  account.password=crypto.randomBytes(24).toString('base64url');redactions.push(account.password);
+  await assert.rejects(provision(['SEERR_KEY=invalid-lifecycle-fixture']),/Account command refused setup/);
+  assert.equal(await status(beforeFailure.cookie),401);
+  assert.equal((await login()).status,503,'Incomplete reset must fail closed even when the new password is correct');
+  await provision();assert.equal((await login()).status,200);
+  console.log('PARTIAL_RESET_REVOKES_SESSIONS_AND_RETRY_RECOVERS');
+  const viewer=await login({username:'arrchive-viewer@example.test',password:old});assert.equal(viewer.status,200);
+  const users=await request('jellyfin','/Users',{headers:{Authorization:'MediaBrowser Token="'+playerKey+'"'}});
+  const user=users.find(u=>u.Name==='arrchive-viewer@example.test');assert(user);
+  await request('jellyfin','/Users/'+user.Id+'/Policy',{method:'POST',data:{...user.Policy,IsDisabled:true},headers:{Authorization:'MediaBrowser Token="'+playerKey+'"'}});
+  await until('Disabled viewer session ends',async()=>assert.equal(await status(viewer.cookie),401),12000);
+  console.log('DISABLED_VIEWER_SESSION_REVOKED');
+};

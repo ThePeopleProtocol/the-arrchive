@@ -5,16 +5,22 @@ function returnPath(value){
   if(/%(?:2f|5c|00)/i.test(parsed.pathname))return null;
   return parsed.pathname+parsed.search;
 }
-async function authorizeAdministrator(signedIn,verify,now=Date.now()){
+async function authorizeSession(signedIn,verify,now=Date.now()){
   if(!signedIn||signedIn.expires<=now)return 401;
-  if(!signedIn.administrator)return 403;
   if(!signedIn.verifiedUntil||signedIn.verifiedUntil<=now){
     signedIn.verifying??=Promise.resolve().then(()=>verify(signedIn)).then(user=>{
       signedIn.administrator=Boolean(user.Policy?.IsAdministrator&&!user.Policy?.IsDisabled);
+      if(user.Policy?.IsDisabled)signedIn.expires=0;
       signedIn.verifiedUntil=Date.now()+5000;
     }).finally(()=>{signedIn.verifying=null;});
-    try{await signedIn.verifying;}catch(error){return [401,403].includes(error.statusCode)?401:503;}
+    try{await signedIn.verifying;}catch(error){if([401,403,404].includes(error.statusCode)){signedIn.expires=0;return 401;}return 503;}
   }
-  return signedIn.expires<=Date.now()?401:signedIn.administrator?200:403;
+  return signedIn.expires<=Date.now()?401:200;
 }
-module.exports={returnPath,authorizeAdministrator};
+async function authorizeAdministrator(signedIn,verify,now=Date.now()){
+  if(!signedIn||signedIn.expires<=now)return 401;
+  if(!signedIn.administrator)return 403;
+  const status=await authorizeSession(signedIn,verify,now);
+  return status===200&&!signedIn.administrator?403:status;
+}
+module.exports={returnPath,authorizeSession,authorizeAdministrator};

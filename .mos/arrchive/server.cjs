@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const runtime=require('./runtime.cjs');
-const {returnPath,authorizeAdministrator}=require('./admin-session.cjs');
+const {returnPath,authorizeSession,authorizeAdministrator}=require('./admin-session.cjs');
 const sessions=new Map(),attempts=new Map();
 const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
 let work=Promise.resolve();
@@ -12,14 +12,23 @@ function send(response,status,data){response.writeHead(status,{'Content-Type':'a
 async function body(request){let text='';for await(const chunk of request){text+=chunk;if(Buffer.byteLength(text)>4096)throw Error('Request too large');}return JSON.parse(text);}
 function cookieName(){return process.env.PUBLIC_SCHEME==='https'?'__Host-arrchive_session':'arrchive_session';}
 function sessionToken(request){return request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith(cookieName()+'='))?.slice(cookieName().length+1);}
-function session(request){const found=sessions.get(sessionToken(request));return found?.expires>Date.now()?found:null;}
+function authState(){return runtime.read('arrchive-auth-state.json',{epoch:'legacy',resetPending:false});}
+function session(request){
+  const found=sessions.get(sessionToken(request)),state=authState();
+  if(found&&(state.resetPending||found.epoch!==state.epoch))found.expires=0;
+  return found?.expires>Date.now()?found:null;
+}
 function cookie(token,expired=false){return cookieName()+'='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
-function administrator(signedIn){
-  return authorizeAdministrator(signedIn,async current=>{
-    const user=await runtime.request('jellyfin','/Users/Me',{token:current.playerToken});
+function verifyIdentity(current){
+  return runtime.request('jellyfin','/Users/Me',{token:current.playerToken}).then(user=>{
     if(user.Id!==current.userId)throw new runtime.SetupError('failed','Sign in again.',401);
     return user;
   });
+}
+function administrator(signedIn){return authorizeAdministrator(signedIn,verifyIdentity);}
+async function revoke(signedIn){
+  signedIn.expires=0;
+  try{await runtime.request('jellyfin','/Sessions/Logout',{method:'POST',token:signedIn.playerToken});}catch{}
 }
 async function runtimeHealth(){
   const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
@@ -54,13 +63,16 @@ const server=http.createServer(async(request,response)=>{
     }
     if(request.method==='GET' && url.pathname==='/health'){const status=await runtimeHealth();send(response,status.ready?200:503,status);return;}
     if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
+    if(request.method==='GET' && /^\/brand\/(jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(url.pathname)){
+      response.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'});response.end(fs.readFileSync(path.join(__dirname,url.pathname)));return;
+    }
     if(request.method==='GET' && ['/', '/web.js','/web.css'].includes(url.pathname)){
       const file=url.pathname==='/'?'web.html':url.pathname.slice(1);
       response.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});
       let content=fs.readFileSync(path.join(__dirname,file));
       if(file==='web.html'){
         const urls=runtime.publicUrls();
-        content=content.toString().replace('<a id="watch">','<a id="watch" href="'+urls.watch+'">').replace('<a id="requests">','<a id="requests" href="'+urls.requests+'">');
+        content=content.toString().replace('<a id="watch" ','<a id="watch" href="'+urls.watch+'" ').replace('<a id="requests" ','<a id="requests" href="'+urls.requests+'" ');
       }
       response.end(content);return;
     }
@@ -70,6 +82,8 @@ const server=http.createServer(async(request,response)=>{
       if(request.headers.origin!==expected || request.headers['content-type']!=='application/json'){send(response,403,{error:'Use the Arrchive page to change settings.'});return;}
     }
     if(request.method==='POST' && url.pathname==='/api/login'){
+      const state=authState();
+      if(state.resetPending){send(response,503,{error:'Account setup has not finished. Retry the password change in MOS.'});return;}
       const input=await body(request);
       if(typeof input.username!=='string' || typeof input.password!=='string'){send(response,400,{error:'Enter your app sign-in.'});return;}
       const fingerprint=crypto.createHash('sha256').update(request.socket.remoteAddress+'\n'+input.username).digest('hex');
@@ -80,22 +94,25 @@ const server=http.createServer(async(request,response)=>{
       let authenticated;
       try{authenticated=await runtime.login(input.username,input.password,{administrator:false});}finally{input.password=null;}
       attempts.delete(fingerprint);
-      for(const [id,value]of sessions)if(value.expires<Date.now())sessions.delete(id);
-      if(sessions.size>=500)sessions.delete(sessions.keys().next().value);
+      for(const [id,value]of sessions)if(value.expires<Date.now()){sessions.delete(id);void revoke(value);}
+      if(sessions.size>=500){const oldest=sessions.keys().next().value;void revoke(sessions.get(oldest));sessions.delete(oldest);}
       if(!authenticated.AccessToken||!authenticated.User?.Id)throw new runtime.SetupError('not-ready','The player did not confirm the sign-in.');
-      const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{expires:Date.now()+43200000,administrator:Boolean(authenticated.User.Policy.IsAdministrator),userId:authenticated.User.Id,playerToken:authenticated.AccessToken});
+      const after=authState();
+      if(after.resetPending||after.epoch!==state.epoch){await revoke({playerToken:authenticated.AccessToken});send(response,401,{error:'The account changed during sign-in. Please sign in again.'});return;}
+      const previous=session(request);if(previous){sessions.delete(sessionToken(request));void revoke(previous);}
+      const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{epoch:state.epoch,expires:Date.now()+43200000,administrator:Boolean(authenticated.User.Policy.IsAdministrator),username:authenticated.User.Name,userId:authenticated.User.Id,playerToken:authenticated.AccessToken});
       response.setHeader('Set-Cookie',cookie(token));send(response,200,{signedIn:true});return;
     }
     const signedIn=session(request);
     if(!signedIn){send(response,401,{error:'Sign in with your Arrchive account.'});return;}
     if(request.method==='POST' && url.pathname==='/api/logout'){
-      const token=sessionToken(request);signedIn.expires=0;sessions.delete(token);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
+      const token=sessionToken(request);signedIn.expires=0;sessions.delete(token);await revoke(signedIn);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
     }
     if(request.method==='GET' && url.pathname==='/api/status'){
       const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null;
-      if(signedIn.administrator){const access=await administrator(signedIn);if(access===401||access===503){send(response,access,{error:'Your sign-in could not be confirmed. Please try again.'});return;}}
+      const access=await authorizeSession(signedIn,verifyIdentity);if(access!==200){send(response,access,{error:'Your sign-in could not be confirmed. Please sign in again.'});return;}
       if(signedIn.administrator)try{sources=(await runtime.request('prowlarr','/api/v1/indexer')).length;}catch{}
-      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
     }
     if(request.method==='PUT' && url.pathname==='/api/quality'){
       const access=await administrator(signedIn);

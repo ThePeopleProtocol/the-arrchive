@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {returnPath,authorizeAdministrator}=require('../.mos/arrchive/admin-session.cjs');
+const {returnPath,authorizeSession,authorizeAdministrator}=require('../.mos/arrchive/admin-session.cjs');
 
 test('a sign-in return destination stays inside the three administrator interfaces',()=>{
   assert.equal(returnPath('/sources/settings/indexers?tab=all'),'/sources/settings/indexers?tab=all');
@@ -22,10 +22,20 @@ test('administrator checks fail closed, deduplicate concurrent verification and 
   session.verifiedUntil=0;
   assert.equal(await authorizeAdministrator(session,async()=>({Policy:{IsAdministrator:false}})),403);
   const disabled={expires:Date.now()+60000,administrator:true};
-  assert.equal(await authorizeAdministrator(disabled,async()=>({Policy:{IsAdministrator:true,IsDisabled:true}})),403);
+  assert.equal(await authorizeAdministrator(disabled,async()=>({Policy:{IsAdministrator:true,IsDisabled:true}})),401);
   for(const [statusCode,expected]of [[401,401],[403,401],[503,503]]){
     assert.equal(await authorizeAdministrator({expires:Date.now()+60000,administrator:true},async()=>{throw {statusCode};}),expected);
   }
+});
+
+test('viewer identity checks notice disabled users and revoked tokens without granting administrator access',async()=>{
+  const viewer=()=>({expires:Date.now()+60000,administrator:false});
+  const active=viewer();assert.equal(await authorizeSession(active,async()=>({Policy:{IsAdministrator:false}})),200);
+  active.verifiedUntil=0;assert.equal(await authorizeSession(active,async()=>({Policy:{IsDisabled:true}})),401);
+  assert.equal(active.expires,0);
+  const revoked=viewer();assert.equal(await authorizeSession(revoked,async()=>{throw {statusCode:401};}),401);
+  assert.equal(revoked.expires,0);
+  assert.equal(await authorizeSession(viewer(),async()=>{throw {statusCode:503};}),503);
 });
 
 test('logout while identity verification is in flight prevents access',async()=>{

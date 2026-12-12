@@ -1,5 +1,6 @@
 const fs=require('node:fs');
 const path=require('node:path');
+const crypto=require('node:crypto');
 
 const configRoot=process.env.ARRCHIVE_CONFIG_DIR || '/app/config';
 const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878/movies',sonarr:'http://sonarr:8989/series',prowlarr:'http://prowlarr:9696/sources',qbittorrent:'http://qbittorrent:8080'};
@@ -16,10 +17,10 @@ function requireWritableConfiguration(){
   try{fs.accessSync(configRoot,fs.constants.R_OK|fs.constants.W_OK|fs.constants.X_OK);}
   catch{throw new SetupError('failed','The app cannot save its settings. Check its installation or restore in MOS before retrying.');}
 }
-async function request(service,route,{method='GET',data,token,headers={}}={}){
+async function request(service,route,{method='GET',data,token,deviceId='arrchive-package',headers={}}={}){
   if(service==='jellyfin'){
     token=token || read('arrchive-jellyfin-key.json',null)?.token;
-    headers={...headers,Authorization:'MediaBrowser Client="Arrchive", Device="Arrchive", DeviceId="arrchive-package", Version="0.2.0"'+(token?', Token="'+token+'"':'')};
+    headers={...headers,Authorization:'MediaBrowser Client="Arrchive", Device="Arrchive", DeviceId="'+deviceId+'", Version="0.3.3"'+(token?', Token="'+token+'"':'')};
   }else if(service==='qbittorrent')headers={...headers,Authorization:'Bearer qbt_'+key(service)};
   else headers={...headers,'X-Api-Key':key(service)};
   const response=await fetch(endpoints[service]+route,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(15000)});
@@ -36,7 +37,7 @@ async function waitReady(){
 }
 async function login(username,password,{administrator=true}={}){
   try{
-    const result=await request('jellyfin','/Users/AuthenticateByName',{method:'POST',data:{Username:username,Pw:password}});
+    const result=await request('jellyfin','/Users/AuthenticateByName',{method:'POST',deviceId:'project-'+crypto.randomUUID(),data:{Username:username,Pw:password}});
     if(administrator && !result.User?.Policy?.IsAdministrator)throw new SetupError('username-rejected','Use the Arrchive administrator account.');
     return result;
   }catch(error){if(error.kind==='username-rejected')throw error;throw new SetupError('password-rejected','Jellyfin did not accept this sign-in.');}
@@ -62,6 +63,7 @@ async function jellyfinAccount(account){
   if(!issued){await request('jellyfin','/Auth/Keys?app=Arrchive',{method:'POST',token:session.AccessToken});list=await keys();issued=(Array.isArray(list)?list:list.Items).find(item=>item.AppName==='Arrchive');}
   if(!issued?.AccessToken)throw new SetupError('not-ready','The player did not issue an integration key.');
   write('arrchive-jellyfin-key.json',{token:issued.AccessToken});
+  await request('jellyfin','/Sessions/Logout',{method:'POST',token:session.AccessToken});
 }
 async function managerAccounts(account){
   for(const [service,version]of [['radarr',3],['sonarr',3],['prowlarr',1]]){
@@ -128,6 +130,10 @@ async function provision(account){
   if(!mediaStorageAvailable())throw new SetupError('failed','The selected media folder cannot be read. Check the drive and its permissions in MOS before retrying setup.');
   requireWritableConfiguration();
   await waitReady();
+  // The account helper runs in a separate process. Persist revocation before
+  // changing any credential, including when a later integration step fails.
+  const authState={epoch:crypto.randomBytes(32).toString('hex'),resetPending:true};
+  write('arrchive-auth-state.json',authState);
   await jellyfinAccount(account);
   await managerAccounts(account);
   for(let attempt=0;;attempt++){
@@ -135,6 +141,7 @@ async function provision(account){
     catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
   }
   write('arrchive-account.json',{username:account.username});
+  write('arrchive-auth-state.json',{...authState,resetPending:false});
 }
 async function changeQuality(quality){
   if(!Object.hasOwn(presets,quality))throw new SetupError('failed','Choose one of the three quality presets.');
