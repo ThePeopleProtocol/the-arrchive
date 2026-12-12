@@ -359,6 +359,12 @@
                          "brand/sonarr.svg",
                          "brand/prowlarr.svg",
                          "brand/qbittorrent.svg",
-                         "brand/CREDITS.md"
+                         "brand/CREDITS.md",
+                         "brand/licenses/jellyfin.txt",
+                         "brand/licenses/seerr.txt",
+                         "brand/licenses/radarr.txt",
+                         "brand/licenses/sonarr.txt",
+                         "brand/licenses/prowlarr.txt",
+                         "brand/licenses/qbittorrent.txt"
                      ]
 }

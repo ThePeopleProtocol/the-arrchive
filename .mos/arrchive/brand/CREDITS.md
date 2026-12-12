@@ -15,3 +15,5 @@ locally; opening the project does not contact an image host.
 
 Names and marks remain their respective owners' property. Source links retain the
 original artwork and attribution; no artwork was recoloured or redrawn.
+
+Full upstream licence notices are included in [licenses/](licenses/).
