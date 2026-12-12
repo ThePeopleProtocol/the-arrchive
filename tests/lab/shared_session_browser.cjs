@@ -36,6 +36,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await expect(viewerPage.locator('#content')).toBeVisible();await expect(viewerPage.locator('#sources')).toBeHidden();
     for(const [prefix,id,version]of paths)assert.equal((await viewer.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),403);
     assert.equal((await viewer.request.get(origin+'/downloads/api/v2/app/version')).status(),403);
+    await viewerPage.locator('#devices summary').click();
     await expect(viewerPage.locator('#device-username')).toHaveValue(identities.viewer.username);
     await expect(viewerPage.locator('#watch-address')).toHaveValue(new URL(base).origin.replace(/^https:\/\/([^.]+)\./,'https://$1-watch.')+'/');
     const quick=JSON.parse(await remote('pair-create',{root:identities.root}));
@@ -46,7 +47,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await remote('reset-viewer',{root:identities.root,password:nextPassword});
     await expect.poll(async()=>(await viewer.request.get(origin+'/api/status')).status(),{timeout:12000}).toBe(401);
     const rejected=await viewer.request.post(origin+'/api/login',{headers:{Origin:origin},data:identities.viewer});assert.notEqual(rejected.status(),200);
-    identities.viewer.password=nextPassword;await viewerPage.reload();await viewerPage.getByLabel('Email',{exact:true}).fill(identities.viewer.username);await viewerPage.getByLabel('Password',{exact:true}).fill(nextPassword);await viewerPage.getByRole('button',{name:'Sign in',exact:true}).click();await expect(viewerPage.locator('#content')).toBeVisible();
+    identities.viewer.oldPassword=identities.viewer.password;identities.viewer.password=nextPassword;await viewerPage.reload();await viewerPage.getByLabel('Email',{exact:true}).fill(identities.viewer.username);await viewerPage.getByLabel('Password',{exact:true}).fill(nextPassword);await viewerPage.getByRole('button',{name:'Sign in',exact:true}).click();await expect(viewerPage.locator('#content')).toBeVisible();
     console.log('TV_PAIRING_VIEWER_IDENTITY_AND_PASSWORD_REVOCATION_PASSED');
     await viewer.close();console.log('VIEWER_ADMINISTRATIVE_ACCESS_REJECTED');
     const admin=await browser.newContext(),errors=[],live={},connections={};admin.setDefaultTimeout(20000);
@@ -67,6 +68,12 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     assert.equal((await anonymousDownload()).status(),401);
     async function anonymousDownload(){const context=await browser.newContext();try{return await context.request.get(origin+'/downloads/api/v2/app/version',{headers:{'X-Forwarded-For':'127.0.0.1'}});}finally{await context.close();}}
     console.log('ONE_SIGNIN_NATIVE_DOWNLOADER_AND_FORGED_HEADER_REJECTION_PASSED');
+    const preview=await admin.newPage();await preview.goto(origin+'/');await expect(preview.locator('#content')).toBeVisible();
+    await expect.poll(()=>preview.locator('img').evaluateAll(images=>images.every(image=>image.complete&&image.naturalWidth>0))).toBe(true);
+    await preview.screenshot({path:'.lab/auth-cycle-desktop.png',fullPage:true});
+    await preview.setViewportSize({width:390,height:844});await preview.locator('#devices summary').click();
+    assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Mobile horizontal overflow');
+    await preview.screenshot({path:'.lab/auth-cycle-mobile.png',fullPage:true});await preview.close();
     const established={...connections};
     await expect.poll(()=>paths.every(([prefix])=>connections[prefix]>established[prefix]),{timeout:90000}).toBe(true);
     console.log('BOUNDED_LIVE_CONNECTIONS_RECONNECT_WITHOUT_ANOTHER_SIGNIN');
@@ -95,7 +102,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     finally{await run(ssh,[...sshArgs,'sudo docker start mos-app-x-4101dcd2-arrchive-arrchive']);}
     await expect.poll(async()=>(await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:30000}).toBe(401);
     await final.close();console.log('AUTHENTICATION_SERVICE_OUTAGE_AND_RESTART_FAIL_CLOSED');
-    for(const who of [identities.admin,identities.viewer]){
+    for(const who of [identities.admin,identities.viewer,{password:identities.viewer.oldPassword}]){
       await new Promise((resolve,reject)=>{
         const child=require('node:child_process').spawn(ssh,[...sshArgs,'sudo python3 /home/mos/shared-session-native-credentials.py'],{stdio:['pipe','pipe','pipe']});let stdout='';
         child.stdout.on('data',data=>{stdout+=data;});child.stderr.resume();child.on('error',reject);child.on('close',code=>{if(code)reject(Error('Native credential scan failed'));else{console.log('CREDENTIAL_SCAN '+stdout.trim());resolve();}});
@@ -107,5 +114,5 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     if(identities)await remote('cleanup',{root:identities.root});
   }
 })().catch(error=>{
-  let text=error.message;for(const value of [identities?.admin.password,identities?.viewer.password,...Object.values(identities?.keys||{})])if(value)text=text.replaceAll(value,'<redacted>');console.error(text);process.exitCode=1;
+  let text=error.message;for(const value of [identities?.admin.password,identities?.viewer.password,identities?.viewer.oldPassword,...Object.values(identities?.keys||{})])if(value)text=text.replaceAll(value,'<redacted>');console.error(text);process.exitCode=1;
 });

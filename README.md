@@ -6,7 +6,7 @@ Install one MOS app, choose your drive and app sign-in, then use **Watch** for J
 
 ## Development status
 
-This branch replaces the earlier six-app pack with one multi-container package under `.mos/arrchive/`. It includes its own Jellyfin and a small front page for navigation, source status and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
+This branch replaces the earlier six-app pack with one multi-container package under `.mos/arrchive/`. It includes its own Jellyfin and a front page for navigation, source readiness, TV connection details, Quick Connect approval and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
 
 **This is a prototype, not a public release.** MOS staging implements `additionalMounts` and ownerless writable storage for the unreleased MOS 0.25.0, following [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). A local build combining that upstream code with three independent MOS fixes passed native installation, physical-NTFS hardlinks, movie and television browser workflows, drive eject/reopen, reboot and recovery on the HP lab. The package requires `minimumMosVersion: 0.25.0`; do not bypass that guard on older MOS builds. See the [validation record](docs/VALIDATION.md) for exact versions, fixes and limits.
 
@@ -45,3 +45,10 @@ Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a MOS checkout and run `npm ru
 The library layout and media-server API endpoint are explicit and separate from discovery, managers and downloads. This leaves room for a later supported read-only connection to MOS's Jellyfin, Plex or another player. No player selector, plugin framework or cross-app mount workaround is implemented now. The included Jellyfin is the player for this prototype.
 
 The original requested scope is retained in [the project brief](docs/PROJECT-BRIEF.md); this architecture supersedes its earlier independent-app packaging assumption.
+
+The project session also opens qBittorrent alongside Prowlarr, Radarr and Sonarr.
+Jellyfin and Seerr retain separate sessions; Seerr currently keeps an existing
+session after a password change in MOS. The [package reference](.mos/arrchive/README.md#authentication-lifecycle-and-remaining-integrations)
+explains the tested lifecycle, supported integration boundaries and source-setup
+curation decision. Watch and Discover tiles identify their upstream services
+with locally served, attributed logos.

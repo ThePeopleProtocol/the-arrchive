@@ -2,9 +2,9 @@
 
 Eight services run on one MOS package network: `gateway` (8080), `arrchive` (8088), `jellyfin` (8096), `seerr` (5055), `radarr` (7878), `sonarr` (8989), `prowlarr` (9696) and `qbittorrent` (8080). Each has a package-owned digest-pinned Dockerfile. The front page reuses the already pinned Node runtime from the Seerr image; it does not start a second Seerr server. The unprivileged Caddy gateway has no persistent volumes and leaves HTTPS termination to MOS.
 
-The primary route opens the front page through the gateway. `/sources/`, `/movies/` and `/series/` use Prowlarr, Radarr and Sonarr's supported URL-base and external-authentication settings, with Caddy `forward_auth` checking the project's administrator session before each page, asset, API request and WebSocket upgrade. Their previous suffix hosts redirect to those paths and no longer route directly to the managers. Suffix routes `-watch`, `-requests` and `-downloads` retain Jellyfin, Seerr and qBittorrent's existing sign-in. Public URLs retain MOS's external-source namespace. No public controller ports or MOS authentication changes are requested.
+The primary route opens the front page through the gateway. `/sources/`, `/movies/` and `/series/` use Prowlarr, Radarr and Sonarr's supported URL-base and external-authentication settings, with Caddy `forward_auth` checking the project's administrator session before each page, asset, API request and WebSocket upgrade. Their previous suffix hosts redirect to those paths and no longer route directly to the managers. The downloader now opens at `/downloads/`, with its former suffix host redirecting there. Suffix routes `-watch` and `-requests` retain Jellyfin and Seerr's existing sign-in. Public URLs retain MOS's external-source namespace. No public controller ports or MOS authentication changes are requested.
 
-The HTTPS session cookie is host-only, HttpOnly, SameSite=Strict and uses the `__Host-` prefix. The gate rejects viewer accounts, expired sessions, foreign origins on writes/upgrades, and requests that supply only a manager API key. Administrator privileges are rechecked through Jellyfin, cached for at most five seconds. Gateway requests do not forward the project cookie to managers. Authentication is checked when a live connection opens; Caddy bounds existing streams to one minute, and reconnections recheck the session. Logout blocks new requests immediately. No native HTML, scripts or login pages are rewritten.
+The HTTPS session cookie is host-only, HttpOnly, SameSite=Strict and uses the `__Host-` prefix. The gate rejects viewer accounts, expired sessions, foreign origins on writes/upgrades, and requests that supply only a manager API key. Every project session, including viewers, is rechecked through Jellyfin, cached for at most five seconds. Gateway requests do not forward the project cookie to managers. Authentication is checked when a live connection opens; Caddy bounds existing streams to one minute, and reconnections recheck the session. Logout blocks new requests immediately. No native HTML, scripts or login pages are rewritten.
 
 ## Storage and compatibility
 
@@ -24,6 +24,84 @@ MOS generates separate keys for Radarr, Sonarr, Prowlarr, Seerr and qBittorrent.
 
 `/health` checks media mount presence and all six component endpoints before MOS invokes the account command. It establishes runtime availability, not readable/writable media or a configured search source. The account command performs its readable-folder check separately so a permanent permission failure does not consume MOS's startup-health wait. Account and quality changes also require a writable configuration directory before changing other services. After setup, authenticated `/api/status` includes readable storage, service reachability and configured source count. The browser refreshes status on return and every fifteen seconds without replacing an unsaved quality selection; an expired settings session returns to sign-in. Source credentials and availability remain managed in Prowlarr.
 
-Manager administration routes require the project administrator session; Jellyfin, Seerr and qBittorrent retain their own supported sign-in. These routes follow MOS's existing suite exposure. Startup and retry errors use bounded messages rather than upstream response bodies, which may contain secrets.
+Manager and downloader administration routes require the project administrator session; Jellyfin and Seerr retain their own supported sign-in. These routes follow MOS's existing suite exposure. Startup and retry errors use bounded messages rather than upstream response bodies, which may contain secrets.
 
 Updates request a native configuration backup. A coordinated upstream database migration may prevent rollback, so the package declares rollback `not-guaranteed`. Media remains on the drive when the package is removed. Future external-player integrations must use an agreed MOS interface; the current package declares none.
+
+## Authentication lifecycle and remaining integrations
+
+MOS account changes write a new non-secret revocation epoch before changing a
+credential. The hub checks it on every request. A failed partial reset leaves
+sign-in unavailable until MOS successfully retries; an old project session does
+not survive that failure. Each browser login has a unique Jellyfin device/token,
+and project logout revokes that token without logging out another browser.
+Queued quality changes recheck authorization before executing. Jellyfin's native
+password API revokes the affected user's old tokens, including paired devices.
+The narrowly scoped, documented `JELLYFIN_Serilog__MinimumLevel__Override__Emby.Server.Implementations.Session.SessionManager`
+setting keeps that category at Warning: its default Information messages contain
+logout access tokens. Other categories and all warnings/errors remain available.
+This prevents new token-bearing messages; existing historical logs are not erased.
+
+qBittorrent uses its supported authentication-subnet whitelist for **only the
+current gateway IPv4 address (`/32`)**, never the whole Docker network or LAN.
+Its forwarded-IP interpretation and localhost bypass are disabled. The hub
+reconciles the gateway address through Docker DNS, and disables whitelist bypass
+if resolution is unavailable or not private. Every public page and API route is
+behind the administrator gate, including APIs that accept integration keys.
+Private service-to-service API keys remain unchanged. The gateway strips browser
+cookies, Authorization and forwarded client-address headers. qBittorrent's native
+logout endpoint ends the current project session. No password forwarding, public
+API exceptions, WebUI patching or extra persistent volume is involved.
+[Proxy setup](https://github.com/qbittorrent/qBittorrent/wiki/NGINX-Reverse-Proxy-for-Web-UI)
+and [supported preferences](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29?oldformat=true)
+describe the upstream mechanisms.
+
+The authenticated device section supplies addresses, the signed-in username and
+copy buttons. Its pairing form calls Jellyfin's official
+[Quick Connect API](https://jellyfin.org/docs/general/server/quick-connect/) using
+the current user's token. It cannot choose another user's ID. Six-digit input,
+same-origin writes, session validation and an attempt limit protect approval.
+Only approve codes displayed on your own devices. No machine keys are exposed.
+Seerr-compatible client availability and accepted authentication methods vary;
+this does not claim that Seerr ships an official TV client.
+
+**Seerr's existing sessions survive a password change in MOS.** Its installed
+3.5.2 release provides login/logout and Quick Connect, but no supported API to
+revoke all of a user's browser sessions. Logout is local to the supplied Seerr
+session; changing the Jellyfin password does not invalidate Seerr's independent
+30-day session. This was reproduced on disposable accounts, and is disclosed in
+the device section. The project does not manipulate Seerr's session database,
+rotate an undocumented internal secret, inject a shared administrator API key
+into its WebUI, or claim shared logout. See the upstream
+[authentication middleware](https://github.com/seerr-team/seerr/blob/v3.5.2/server/middleware/auth.ts)
+and [authentication routes](https://github.com/seerr-team/seerr/blob/v3.5.2/server/routes/auth.ts).
+
+Jellyfin Web has no supported core handoff for silently inheriting the project's
+browser login. Available OIDC plugins add another dependency and commonly write
+the Web client's credential storage; native clients also need their own flow.
+Seerr's OIDC preview is not a stable integration contract. Those integrations
+are held rather than introducing an identity provider, browser-storage rewriting,
+or experimental builds. Watch and Discover therefore remain public navigation
+links, explicitly describing their separate sessions. Official upstream logos
+identify the services; [artwork sources and attribution](brand/CREDITS.md) are
+shipped with the package.
+
+## Guided source setup boundary
+
+Prowlarr already owns the live provider definitions, URL alternatives, test API,
+category capabilities, priorities and synchronization. A guided installer should
+consume that schema instead of copying a tracker database. It should test a small
+reviewed allowlist from the user's server, accept only providers with relevant
+movie/TV categories, preserve existing configuration, report per-provider errors,
+and never weaken TLS or install CAPTCHA/proxy bypasses automatically. A passing
+test confirms reachability, not reputation, content safety, permission to use a
+provider or future availability. Adding every reachable provider increases
+outbound requests and duplicates without establishing trust.
+
+No tracker allowlist or automatic source addition is shipped: deciding which
+third-party providers the project endorses needs an explicit curation policy.
+The current improvement reports missing automatic-search indexers separately
+for movies and series, rather than treating a raw source count as usable setup.
+[Prowlarr's guide](https://wiki.servarr.com/prowlarr/quick-start-guide) documents
+its category filtering, tests and 1?50 priority scale. No existing source is
+changed by viewing this status.
