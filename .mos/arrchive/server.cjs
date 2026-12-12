@@ -79,7 +79,7 @@ const server=http.createServer(async(request,response)=>{
     if(!['GET','POST','PUT'].includes(request.method)){send(response,405,{error:'Method not allowed'});return;}
     if(request.method!=='GET'){
       const expected=(process.env.PUBLIC_SCHEME || 'http')+'://'+(process.env.PUBLIC_HOST || 'arrchive.localhost');
-      if(request.headers.origin!==expected || request.headers['content-type']!=='application/json'){send(response,403,{error:'Use the Arrchive page to change settings.'});return;}
+      if(request.headers.origin!==expected || (url.pathname!=='/downloads/api/v2/auth/logout'&&request.headers['content-type']!=='application/json')){send(response,403,{error:'Use the Arrchive page to change settings.'});return;}
     }
     if(request.method==='POST' && url.pathname==='/api/login'){
       const state=authState();
@@ -105,7 +105,7 @@ const server=http.createServer(async(request,response)=>{
     }
     const signedIn=session(request);
     if(!signedIn){send(response,401,{error:'Sign in with your Arrchive account.'});return;}
-    if(request.method==='POST' && url.pathname==='/api/logout'){
+    if(request.method==='POST' && ['/api/logout','/downloads/api/v2/auth/logout'].includes(url.pathname)){
       const token=sessionToken(request);signedIn.expires=0;sessions.delete(token);await revoke(signedIn);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
     }
     if(request.method==='POST' && url.pathname==='/api/quick-connect'){

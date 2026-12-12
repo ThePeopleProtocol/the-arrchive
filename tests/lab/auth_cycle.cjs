@@ -10,6 +10,10 @@ module.exports=async({apps,account,run,request,until,redactions,provision,hub,co
   assert.equal((await fetch(hub+'/api/logout',{method:'POST',headers:{Origin:origin,Cookie:first.cookie,'Content-Type':'application/json'},body:'{}'})).status,200);
   assert.equal(await status(first.cookie),401);assert.equal(await status(second.cookie),200);
   console.log('INDEPENDENT_PROJECT_SESSIONS_AND_LOCAL_LOGOUT_PASSED');
+  const downloadsLogin=await login();assert.equal(downloadsLogin.status,200);
+  assert.equal((await fetch(hub+'/downloads/api/v2/auth/logout',{method:'POST',headers:{Origin:origin,Cookie:downloadsLogin.cookie}})).status,200);
+  assert.equal(await status(downloadsLogin.cookie),401);assert.equal(await status(second.cookie),200);
+  console.log('NATIVE_DOWNLOADER_LOGOUT_ENDS_ONLY_ITS_PROJECT_SESSION');
   const pair=await request('jellyfin','/QuickConnect/Initiate',{method:'POST',headers:{Authorization:'MediaBrowser Client="Lifecycle fixture", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}});redactions.push(pair.Secret);
   assert(/^\d{6}$/.test(pair.Code));
   const pairing=(c,code,from=origin)=>fetch(hub+'/api/quick-connect',{method:'POST',headers:{Cookie:c,Origin:from,'Content-Type':'application/json'},body:JSON.stringify({code})});

@@ -15,7 +15,7 @@ test('Arrchive links match MOS-rendered routes for core and external package ide
       const links=publicUrls();
       for(const route of manifest.routes.slice(1)){
         const suffix=route.host.slice('arrchive-'.length);
-        if(['sources','movies','series'].includes(suffix)){
+        if(['sources','movies','series','downloads'].includes(suffix)){
           assert.equal(route.service,'gateway','The native manager must not have a public route around authentication');
           assert.equal(links[suffix],'https://'+process.env.PUBLIC_HOST+'/'+suffix+'/');
         }else assert.equal(links[suffix],'https://'+effectiveRouteHost(route.host,id)+'.suite.example/');

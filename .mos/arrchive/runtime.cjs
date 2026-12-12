@@ -1,6 +1,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
+const dns=require('node:dns/promises');
 
 const configRoot=process.env.ARRCHIVE_CONFIG_DIR || '/app/config';
 const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878/movies',sonarr:'http://sonarr:8989/series',prowlarr:'http://prowlarr:9696/sources',qbittorrent:'http://qbittorrent:8080'};
@@ -75,6 +76,17 @@ async function managerAccounts(account){
   if(!result.ok)throw new SetupError('not-ready','The downloader did not save its account.');
   const check=await fetch(endpoints.qbittorrent+'/api/v2/auth/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:account.username,password:account.password}),signal:AbortSignal.timeout(15000)});
   if(!check.ok || !check.headers.get('set-cookie'))throw new SetupError('not-ready','The downloader did not confirm its sign-in.');
+  await downloaderProxy();
+}
+async function downloaderProxy(){
+  let address;
+  try{({address}=await dns.lookup('gateway',{family:4}));}catch{}
+  const privateAddress=address&&/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address);
+  const desired={bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:Boolean(privateAddress),bypass_auth_subnet_whitelist:privateAddress?address+'/32':'',web_ui_reverse_proxy_enabled:false};
+  const current=await request('qbittorrent','/api/v2/app/preferences');
+  if(Object.keys(desired).every(key=>current[key]===desired[key]))return;
+  const response=await fetch(endpoints.qbittorrent+'/api/v2/app/setPreferences',{method:'POST',headers:{Authorization:'Bearer qbt_'+key('qbittorrent'),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({json:JSON.stringify(desired)}),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new SetupError('not-ready','The downloader could not prepare its protected gateway.');
 }
 async function libraries(){
   let current=await request('jellyfin','/Library/VirtualFolders');
@@ -119,11 +131,11 @@ function publicUrls(){
   if(!/^[a-z0-9.-]+$/i.test(host) || !['http','https'].includes(scheme))throw new SetupError('failed','The app address is invalid.');
   const dot=host.indexOf('.');
   const first=dot<0?host:host.slice(0,dot),domain=dot<0?'':host.slice(dot);
-  return Object.fromEntries(['watch','requests','sources','movies','series','downloads'].map(suffix=>[suffix,['sources','movies','series'].includes(suffix)?scheme+'://'+host+'/'+suffix+'/':scheme+'://'+first+'-'+suffix+domain+'/']));
+  return Object.fromEntries(['watch','requests','sources','movies','series','downloads'].map(suffix=>[suffix,['sources','movies','series','downloads'].includes(suffix)?scheme+'://'+host+'/'+suffix+'/':scheme+'://'+first+'-'+suffix+domain+'/']));
 }
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
-  await libraries();await managerConnections();
+  await downloaderProxy();await libraries();await managerConnections();
 }
 async function provision(account){
   if(typeof account?.username!=='string' || typeof account.password!=='string' || account.password.length<8 || !/^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(account.username))throw new SetupError('password-rejected','Choose an email sign-in and a password of at least eight characters.');

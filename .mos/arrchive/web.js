@@ -4,7 +4,7 @@ function continueToService(){
   const value=new URLSearchParams(location.search).get('returnTo');
   if(!value||!value.startsWith('/')||value.startsWith('//')||/[\\\r\n]/.test(value))return;
   const target=new URL(value,location.origin);
-  if(target.origin===location.origin&&/^\/(sources|movies|series)(?:\/|$)/.test(target.pathname))location.replace(target.pathname+target.search);
+  if(target.origin===location.origin&&/^\/(sources|movies|series|downloads)(?:\/|$)/.test(target.pathname))location.replace(target.pathname+target.search);
 }
 function notice(text){message.textContent=text;message.hidden=!text;}
 function showSignIn(){signedIn=false;document.querySelector('#sign-in').hidden=false;document.querySelector('#content').hidden=true;}

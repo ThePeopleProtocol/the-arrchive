@@ -111,6 +111,22 @@ async function main(){
     const refused=await throughGateway('/sources/api/v1/tag',{Cookie:cookie,Origin:'http://foreign.test','Content-Type':'application/json','X-Api-Key':secrets.prowlarrKey},'POST','{"label":"must-not-be-created"}');
     assert.equal(refused.status,403);
     console.log('SHARED_SESSION_GATEWAY_AUTHORIZATION_PASSED');
+    assert.equal((await throughGateway('/downloads/',{Accept:'text/html'})).status,302);
+    assert.equal((await throughGateway('/downloads/api/v2/app/version',{Authorization:'Bearer qbt_'+secrets.qbittorrentKey,'X-Forwarded-For':apps.get('gateway').ip})).status,401);
+    assert.equal((await throughGateway('/downloads/',{Cookie:viewerCookie})).status,403);
+    assert.equal((await throughGateway('/downloads/',{Cookie:cookie})).status,200);
+    assert.equal((await throughGateway('/downloads/api/v2/app/version',{Cookie:cookie})).status,200);
+    const directDownloader='http://'+apps.get('qbittorrent').ip+':8080/api/v2/app/version';
+    assert.equal((await fetch(directDownloader,{headers:{'X-Forwarded-For':apps.get('gateway').ip,'X-Real-IP':apps.get('gateway').ip}})).status,403,'Untrusted peers cannot impersonate the whitelisted gateway');
+    const downloaderPreferences=await request('qbittorrent','/api/v2/app/preferences');
+    assert.equal(downloaderPreferences.bypass_auth_subnet_whitelist,apps.get('gateway').ip+'/32');assert.equal(downloaderPreferences.bypass_local_auth,false);assert.equal(downloaderPreferences.web_ui_reverse_proxy_enabled,false);
+    const category='project-gateway-'+Date.now();
+    const categoryHeaders={Cookie:cookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/x-www-form-urlencoded'};
+    assert.equal((await throughGateway('/downloads/api/v2/torrents/createCategory',{...categoryHeaders,Origin:'http://foreign.test'},'POST','category='+category)).status,403);
+    assert.equal((await throughGateway('/downloads/api/v2/torrents/createCategory',categoryHeaders,'POST','category='+category)).status,200);
+    assert(Object.hasOwn(await request('qbittorrent','/api/v2/torrents/categories'),category));
+    assert.equal((await throughGateway('/downloads/api/v2/torrents/removeCategories',categoryHeaders,'POST','categories='+category)).status,200);
+    console.log('QBITTORRENT_EXACT_PROXY_SHARED_SESSION_AND_SPOOF_REJECTION_PASSED');
     assert.equal(status.urls.watch,'http://arrchive-watch.fixture.test/');
     // The host follows MOS's first-label route convention, including a namespace prefix.
     assert(Object.keys(status.urls).length===6);

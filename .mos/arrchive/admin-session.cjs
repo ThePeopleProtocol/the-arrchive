@@ -1,7 +1,7 @@
 function returnPath(value){
   if(typeof value!=='string'||value.length>4096||!value.startsWith('/')||value.startsWith('//')||/[\\\r\n]/.test(value))return null;
   const parsed=new URL(value,'http://project.invalid');
-  if(!/^\/(sources|movies|series)(?:\/|$)/.test(parsed.pathname))return null;
+  if(!/^\/(sources|movies|series|downloads)(?:\/|$)/.test(parsed.pathname))return null;
   if(/%(?:2f|5c|00)/i.test(parsed.pathname))return null;
   return parsed.pathname+parsed.search;
 }
