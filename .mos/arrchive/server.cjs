@@ -134,7 +134,9 @@ const server=http.createServer(async(request,response)=>{
     if(request.method==='PUT' && url.pathname==='/api/quality'){
       const access=await administrator(signedIn);
       if(access!==200){send(response,access,{error:'Only the project administrator can change request quality.'});return;}
-      const input=await body(request);await exclusive(()=>runtime.changeQuality(input.quality));send(response,200,{quality:runtime.settings().quality});return;
+      const input=await body(request);
+      const result=await exclusive(async()=>{const current=await administrator(session(request));if(current!==200)return current;await runtime.changeQuality(input.quality);return 200;});
+      send(response,result,result===200?{quality:runtime.settings().quality}:{error:'Your sign-in ended before the change could be applied. Sign in again.'});return;
     }
     send(response,404,{error:'Not found'});
   }catch(error){send(response,error instanceof runtime.SetupError?409:400,{error:error instanceof runtime.SetupError?error.message:'The request could not be completed.'});}
