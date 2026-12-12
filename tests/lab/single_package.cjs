@@ -180,7 +180,11 @@ async function main(){
     assert.equal((await fetch(hub+'/api/status',{headers:{Cookie:cookie}})).status,401);
     for(const {container}of apps.values()){
       const logs=await run('docker',['logs',container]);
-      for(const secret of redactions)assert(!logs.stdout.includes(secret)&&!logs.stderr.includes(secret),'A generated credential occurred in a service log');
+      for(const [index,secret]of redactions.entries())if(logs.stdout.includes(secret)||logs.stderr.includes(secret)){
+        let safe=logs.stdout+'\n'+logs.stderr;for(const value of [...redactions].sort((a,b)=>b.length-a.length))safe=safe.split(value).join('[REDACTED]');
+        const context=safe.split('\n').filter(line=>line.includes('[REDACTED]')).slice(0,2).join('\n').slice(0,1000);
+        throw Error('A generated credential occurred in '+container+' log (fixture index '+index+'): '+context);
+      }
     }
     console.log('RESTART_AND_LOG_CREDENTIAL_CHECK_PASSED');
   }catch(error){failure=error;}
