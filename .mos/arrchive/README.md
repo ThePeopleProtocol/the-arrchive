@@ -14,7 +14,7 @@ The `Media` folder is mounted at `/data` in Radarr, Sonarr and qBittorrent with 
 
 ## Accounts and keys
 
-MOS supplies one administrator input through the package's `account` command on stdin. The command first checks that the media folder is readable, then provisions Jellyfin, verifies the administrator and prepares Seerr, qBittorrent and API integrations. Radarr, Sonarr and Prowlarr use the administrator's project session instead of separate passwords. A missing or unreadable folder returns a non-retryable setup failure before changing accounts; this is not a writer-permission test. Repeating it updates the same administrator accounts. No owner password is placed in an environment variable, command argument, package setting or file. The server renders Watch and Discover links directly into the public page, without requiring JavaScript or an extra settings sign-in. Settings authenticate through Jellyfin; session tokens are held only in memory and expire after twelve hours or a process restart. Ordinary Jellyfin users can open Watch and Discover; quality, source-management links and advanced controls are shown only to administrators, and the settings API independently enforces that role.
+MOS supplies one administrator input through the package's `account` command on stdin. The command first checks that the media folder is readable, then provisions Jellyfin, verifies the administrator and prepares Seerr, qBittorrent and API integrations. Radarr, Sonarr, Prowlarr and qBittorrent use the administrator's project session instead of separate passwords. A missing or unreadable folder returns a non-retryable setup failure before changing accounts; this is not a writer-permission test. Repeating it updates the same administrator accounts. No owner password is placed in an environment variable, command argument, package setting or file. The server renders Watch and Discover links directly into the public page, without requiring JavaScript or an extra settings sign-in. Settings authenticate through Jellyfin; session tokens are held only in memory and expire after twelve hours or a process restart. Ordinary Jellyfin users can open Watch and Discover; quality, source-management links and advanced controls are shown only to administrators, and the settings API independently enforces that role.
 
 MOS generates separate keys for Radarr, Sonarr, Prowlarr, Seerr and qBittorrent. The first four use 16-byte hexadecimal keys; qBittorrent uses 21-byte base64url material. They are projected only into services that require them. Jellyfin issues its own machine key, retained in the private `arrchive-config` volume with mode 0600. These machine credentials are included in configuration backups through the normal volume/secret paths.
 
@@ -105,3 +105,12 @@ for movies and series, rather than treating a raw source count as usable setup.
 [Prowlarr's guide](https://wiki.servarr.com/prowlarr/quick-start-guide) documents
 its category filtering, tests and 1?50 priority scale. No existing source is
 changed by viewing this status.
+
+The pinned Servarr builds can emit integration keys in their unfiltered console
+HTTP-error messages even though their native file targets cleanse those values.
+The supported `<APP>__LOG__CONSOLELEVEL=off` setting disables that console target
+in these images. Native information/warning/error logs remain in their normal
+configuration volumes and their own System / Log Files screens. This trades the
+raw container-console feed for the upstream sanitized logs; it does not lower
+the native file log level or rewrite binaries. Both console and native file logs
+are checked with generated keys during isolated qualification.

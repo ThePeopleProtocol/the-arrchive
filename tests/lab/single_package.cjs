@@ -189,6 +189,12 @@ async function main(){
         throw Error('A generated credential occurred in '+container+' log (fixture index '+index+'): '+context);
       }
     }
+    for(const id of ['radarr','sonarr','prowlarr']){
+      const app=apps.get(id),version=id==='prowlarr'?1:3;
+      const host=await request(id,'/api/v'+version+'/config/host');assert.equal(host.consoleLogLevel.toLowerCase(),'off');
+      const files=await run('docker',['exec',app.container,'/bin/sh','-c','cat /config/logs/*.txt']);
+      for(const secret of redactions)assert(!files.stdout.includes(secret),'A generated credential occurred in a native '+id+' log file');
+    }
     console.log('RESTART_AND_LOG_CREDENTIAL_CHECK_PASSED');
   }catch(error){failure=error;}
   let cleanupFailed=false;

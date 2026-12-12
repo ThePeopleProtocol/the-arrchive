@@ -325,7 +325,7 @@
                                             "id":  "advanced",
                                             "type":  "steps",
                                             "title":  "Advanced settings",
-                                            "body":  "Arrchive links to the included library managers and downloader. Radarr and Sonarr reuse your project session. qBittorrent uses your chosen account with its own sign-in; most owners should not need to configure them."
+                                            "body":  "Arrchive links to the included library managers and downloader. Radarr, Sonarr and qBittorrent reuse your project session; most owners should not need to configure them."
                                         },
                                         {
                                             "id":  "data",

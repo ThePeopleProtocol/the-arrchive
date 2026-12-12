@@ -22,7 +22,7 @@ The maintainer recommended this architecture in [the earlier review](https://git
 
 There are no bundled sources, memberships or media. Configuration backups do not include media files on the selected drive.
 
-Sign in to the project once to open Prowlarr, Radarr and Sonarr. They share that session at `/sources/`, `/movies/` and `/series/`; bookmarked standalone addresses redirect there. Their original interfaces remain intact. Jellyfin, Seerr and qBittorrent retain their existing sign-in for this stage.
+Sign in to the project once to open Prowlarr, Radarr, Sonarr and qBittorrent. They share that session at `/sources/`, `/movies/`, `/series/` and `/downloads/`; bookmarked standalone addresses redirect there. Their original interfaces remain intact. Jellyfin and Seerr retain their separate sign-in.
 
 ## Trying a prepared lab installation
 
