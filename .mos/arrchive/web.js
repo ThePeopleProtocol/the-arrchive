@@ -40,6 +40,11 @@ document.querySelector('#quality-form').addEventListener('submit',async event=>{
   catch(error){notice(error.message);}finally{button.disabled=false;quality.disabled=false;button.textContent='Save quality';}
 });
 document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(error){notice(error.message);}});
+document.querySelector('#pair-device').addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;notice('');
+  try{await api('quick-connect','POST',{code:form.elements.code.value.trim()});form.reset();notice('Device approved. It can now sign in as your current project account.');}
+  catch(error){notice(error.message);}finally{button.disabled=false;}
+});
 for(const button of document.querySelectorAll('[data-copy]'))button.addEventListener('click',async()=>{
   const field=document.getElementById(button.dataset.copy);
   try{await navigator.clipboard.writeText(field.value);notice('Copied.');}

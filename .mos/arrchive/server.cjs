@@ -108,6 +108,19 @@ const server=http.createServer(async(request,response)=>{
     if(request.method==='POST' && url.pathname==='/api/logout'){
       const token=sessionToken(request);signedIn.expires=0;sessions.delete(token);await revoke(signedIn);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
     }
+    if(request.method==='POST' && url.pathname==='/api/quick-connect'){
+      const access=await authorizeSession(signedIn,verifyIdentity);
+      if(access!==200){send(response,access,{error:'Sign in again before connecting a device.'});return;}
+      const input=await body(request);
+      if(typeof input.code!=='string'||!/^\d{6}$/.test(input.code)){send(response,400,{error:'Enter the six-digit code shown on your device.'});return;}
+      if(!signedIn.pairAttempts||signedIn.pairAttempts.until<Date.now())signedIn.pairAttempts={count:0,until:Date.now()+300000};
+      if(signedIn.pairAttempts.count++>=10){send(response,429,{error:'Too many code attempts. Try again in five minutes.'});return;}
+      try{
+        const approved=await runtime.request('jellyfin','/QuickConnect/Authorize?code='+input.code,{method:'POST',token:signedIn.playerToken});
+        send(response,approved?200:400,approved?{approved:true}:{error:'That code is invalid or expired. Check your device and try again.'});
+      }catch{send(response,409,{error:'The device could not be connected. Check its code and that Quick Connect is enabled in Jellyfin.'});}
+      return;
+    }
     if(request.method==='GET' && url.pathname==='/api/status'){
       const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null;
       const access=await authorizeSession(signedIn,verifyIdentity);if(access!==200){send(response,access,{error:'Your sign-in could not be confirmed. Please sign in again.'});return;}

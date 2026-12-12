@@ -10,6 +10,16 @@ module.exports=async({apps,account,run,request,until,redactions,provision,hub,co
   assert.equal((await fetch(hub+'/api/logout',{method:'POST',headers:{Origin:origin,Cookie:first.cookie,'Content-Type':'application/json'},body:'{}'})).status,200);
   assert.equal(await status(first.cookie),401);assert.equal(await status(second.cookie),200);
   console.log('INDEPENDENT_PROJECT_SESSIONS_AND_LOCAL_LOGOUT_PASSED');
+  const pair=await request('jellyfin','/QuickConnect/Initiate',{method:'POST',headers:{Authorization:'MediaBrowser Client="Lifecycle fixture", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}});redactions.push(pair.Secret);
+  assert(/^\d{6}$/.test(pair.Code));
+  const pairing=(c,code,from=origin)=>fetch(hub+'/api/quick-connect',{method:'POST',headers:{Cookie:c,Origin:from,'Content-Type':'application/json'},body:JSON.stringify({code})});
+  assert.equal((await pairing('arrchive_session=forged',pair.Code)).status,401);
+  assert.equal((await pairing(second.cookie,pair.Code,'http://foreign.test')).status,403);
+  assert.equal((await pairing(second.cookie,'12345')).status,400);
+  assert.equal((await pairing(second.cookie,pair.Code)).status,200);
+  const paired=await request('jellyfin','/Users/AuthenticateWithQuickConnect',{method:'POST',data:{Secret:pair.Secret},headers:{Authorization:'MediaBrowser Client="Lifecycle fixture", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}});redactions.push(paired.AccessToken);
+  assert.equal(paired.User.Name,account.username);
+  console.log('OFFICIAL_QUICK_CONNECT_PAIRING_AND_CSRF_CHECKS_PASSED');
   const seerr='http://'+apps.get('seerr').ip+':5055';
   const discovery=await fetch(seerr+'/api/v1/auth/jellyfin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:account.username,password:account.password,serverType:2})});
   assert.equal(discovery.status,200);const discoveryCookie=discovery.headers.get('set-cookie').split(';')[0];redactions.push(discoveryCookie);
@@ -19,6 +29,7 @@ module.exports=async({apps,account,run,request,until,redactions,provision,hub,co
   await provision();
   for(const c of [cookie,second.cookie])assert.equal(await status(c),401,'MOS reset must revoke every project session');
   assert.equal(await playerMe(player.AccessToken),401,'Password reset must revoke the old native player token');
+  assert.equal(await playerMe(paired.AccessToken),401,'Password reset must revoke paired devices too');
   assert.notEqual((await login({...account,password:old})).status,200);
   assert.equal((await login()).status,200);
   // This is an upstream limitation, not a passed security requirement.
@@ -37,7 +48,11 @@ module.exports=async({apps,account,run,request,until,redactions,provision,hub,co
   const viewer=await login({username:'arrchive-viewer@example.test',password:old});assert.equal(viewer.status,200);
   const users=await request('jellyfin','/Users',{headers:{Authorization:'MediaBrowser Token="'+playerKey+'"'}});
   const user=users.find(u=>u.Name==='arrchive-viewer@example.test');assert(user);
+  const viewerPair=await request('jellyfin','/QuickConnect/Initiate',{method:'POST',headers:{Authorization:'MediaBrowser Client="Lifecycle fixture", Device="Viewer TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}});redactions.push(viewerPair.Secret);
+  assert.equal((await pairing(viewer.cookie,viewerPair.Code)).status,200);
+  const viewerTV=await request('jellyfin','/Users/AuthenticateWithQuickConnect',{method:'POST',data:{Secret:viewerPair.Secret},headers:{Authorization:'MediaBrowser Client="Lifecycle fixture", Device="Viewer TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}});redactions.push(viewerTV.AccessToken);assert.equal(viewerTV.User.Id,user.Id);assert.equal(viewerTV.User.Policy.IsAdministrator,false);
   await request('jellyfin','/Users/'+user.Id+'/Policy',{method:'POST',data:{...user.Policy,IsDisabled:true},headers:{Authorization:'MediaBrowser Token="'+playerKey+'"'}});
   await until('Disabled viewer session ends',async()=>assert.equal(await status(viewer.cookie),401),12000);
+  assert.equal((await pairing(viewer.cookie,viewerPair.Code)).status,401);
   console.log('DISABLED_VIEWER_SESSION_REVOKED');
 };
