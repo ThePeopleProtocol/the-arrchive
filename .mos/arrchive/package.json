@@ -1,0 +1,8 @@
+{
+  "name": "project-sign-in",
+  "version": "0.4.0",
+  "private": true,
+  "dependencies": {
+    "openid-client": "6.9.1"
+  }
+}

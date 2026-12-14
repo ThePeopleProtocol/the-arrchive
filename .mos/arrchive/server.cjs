@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const runtime=require('./runtime.cjs');
+const oidc=require('./oidc.cjs');
 const {returnPath,authorizeSession,authorizeAdministrator}=require('./admin-session.cjs');
 const {sources,createSetup}=require('./source-setup.cjs');
 let sourceOwner=null;
@@ -26,7 +27,13 @@ function session(request){
   return found?.expires>Date.now()?found:null;
 }
 function cookie(token,expired=false){return cookieName()+'='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(expired?0:43200)+(process.env.PUBLIC_SCHEME==='https'?'; Secure':'');}
-function verifyIdentity(current){
+async function verifyIdentity(current){
+  if(current.auth==='oidc'){
+    await oidc.verify(current.oidcAccessToken);
+    const user=await runtime.oidcOwner();
+    if(user.Id!==current.userId)throw new runtime.SetupError('failed','Sign in again.',401);
+    return user;
+  }
   return runtime.request('jellyfin','/Users/Me',{token:current.playerToken}).then(user=>{
     if(user.Id!==current.userId)throw new runtime.SetupError('failed','Sign in again.',401);
     return user;
@@ -35,6 +42,7 @@ function verifyIdentity(current){
 function administrator(signedIn){return authorizeAdministrator(signedIn,verifyIdentity);}
 async function revoke(signedIn){
   signedIn.expires=0;
+  if(signedIn.auth==='oidc')return;
   try{await runtime.request('jellyfin','/Sessions/Logout',{method:'POST',token:signedIn.playerToken});}catch{}
 }
 async function runtimeHealth(){
@@ -50,6 +58,24 @@ const server=http.createServer(async(request,response)=>{
   response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
   try{
     const url=new URL(request.url,'http://localhost');
+    if(request.method==='GET'&&url.pathname==='/api/sign-in'){send(response,200,{mos:oidc.enabled()});return;}
+    if(request.method==='GET'&&['/auth/mos','/auth/mos/callback'].includes(url.pathname)){
+      try{
+        const state=authState();if(state.resetPending)throw Error('Account reset pending');
+        if(url.pathname==='/auth/mos'){
+          const next=await oidc.begin(request,url,state.epoch);
+          response.writeHead(302,{Location:next.location,'Set-Cookie':next.cookie,'Cache-Control':'no-store'});response.end();return;
+        }
+        const result=await oidc.complete(request,url),user=await runtime.oidcOwner(),after=authState();
+        if(after.resetPending||after.epoch!==result.epoch)throw Error('Account changed');
+        const previous=session(request);if(previous){sessions.delete(sessionToken(request));void revoke(previous);}
+        for(const [id,value]of sessions)if(value.expires<Date.now())sessions.delete(id);
+        if(sessions.size>=500)throw Error('Too many sessions');
+        const token=crypto.randomBytes(32).toString('hex');
+        sessions.set(token,{auth:'oidc',epoch:after.epoch,expires:result.expires,administrator:true,username:user.Name,userId:user.Id,oidcAccessToken:result.accessToken});
+        response.writeHead(302,{Location:result.returnTo,'Set-Cookie':[cookie(token),oidc.clearCookie()],'Cache-Control':'no-store'});response.end();return;
+      }catch{response.writeHead(302,{Location:'/?signIn=failed','Set-Cookie':oidc.clearCookie(),'Cache-Control':'no-store'});response.end();return;}
+    }
     if(request.method==='GET' && url.pathname==='/api/admin-session'){
       const target=returnPath(request.headers['x-project-uri']);
       const method=request.headers['x-project-method'];
@@ -123,7 +149,7 @@ const server=http.createServer(async(request,response)=>{
       if(!signedIn.pairAttempts||signedIn.pairAttempts.until<Date.now())signedIn.pairAttempts={count:0,until:Date.now()+300000};
       if(signedIn.pairAttempts.count++>=10){send(response,429,{error:'Too many code attempts. Try again in five minutes.'});return;}
       try{
-        const approved=await runtime.request('jellyfin','/QuickConnect/Authorize?code='+input.code,{method:'POST',token:signedIn.playerToken});
+        const approved=await runtime.request('jellyfin','/QuickConnect/Authorize?code='+input.code+(signedIn.auth==='oidc'?'&userId='+encodeURIComponent(signedIn.userId):''),{method:'POST',token:signedIn.playerToken});
         send(response,approved?200:400,approved?{approved:true}:{error:'That code is invalid or expired. Check your device and try again.'});
       }catch{send(response,409,{error:'The device could not be connected. Check its code and that Quick Connect is enabled in Jellyfin.'});}
       return;

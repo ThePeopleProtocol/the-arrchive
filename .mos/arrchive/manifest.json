@@ -2,8 +2,9 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.3.5",
-    "appVersion":  "0.3.5",
+    "version":  "0.4.0",
+    "appVersion":  "0.4.0",
+    "oidc": {"redirectPaths":["/auth/mos/callback","/sso/oidc/callback/mos"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
                           "amd64",
@@ -126,6 +127,10 @@
                                                         "env":  {
                                                                     "PUBLIC_HOST":  "${app.host}",
                                                                     "PUBLIC_SCHEME":  "${app.scheme}",
+                                                                    "MOS_OIDC_ISSUER": "${oidc.issuer}",
+                                                                    "MOS_OIDC_CLIENT_ID": "${oidc.clientId}",
+                                                                    "MOS_OIDC_CLIENT_SECRET": "${oidc.clientSecret}",
+                                                                    "MOS_OIDC_SUBJECT": "${oidc.subject}",
                                                                     "RADARR_KEY":  "${secret.radarrKey}",
                                                                     "SONARR_KEY":  "${secret.sonarrKey}",
                                                                     "PROWLARR_KEY":  "${secret.prowlarrKey}",
@@ -137,6 +142,7 @@
                                                                     ]
                                                     },
                                        "jellyfin":  {
+                                                        "env": {"MOS_OIDC_CLIENT_SECRET":"${oidc.clientSecret}"},
                                                         "dockerfile":  "Dockerfile.jellyfin",
                                                         "internalPort":  8096,
                                                         "volumes":  [
@@ -339,6 +345,11 @@
                          "runtime.cjs",
                          "admin-session.cjs",
                          "source-setup.cjs",
+                         "oidc.cjs",
+                         "jellyfin-oidc.cjs",
+                         "jellyfin-entrypoint.sh",
+                         "package.json",
+                         "package-lock.json",
                          "Caddyfile",
                          "gateway-entrypoint.sh",
                          "server.cjs",
@@ -362,6 +373,7 @@
                          "brand/qbittorrent.svg",
                          "brand/CREDITS.md",
                          "brand/licenses/jellyfin.txt",
+                         "brand/licenses/jellyfin-sso.txt",
                          "brand/licenses/seerr.txt",
                          "brand/licenses/radarr.txt",
                          "brand/licenses/sonarr.txt",

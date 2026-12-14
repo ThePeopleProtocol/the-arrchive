@@ -92,3 +92,12 @@ async function refreshSources(){
   document.querySelector('#source-job').textContent=state.job?
     (state.job.running?'Checking sources. You can leave this page open. ':'Finished. ')+state.job.results.map(item=>item.name+': '+item.status).join('; ')+'. Application sync: '+state.job.sync+'.':'';
 }
+
+void api('sign-in').then(options=>{
+  document.querySelector('#mos-sign-in').hidden=!options.mos;
+  document.querySelector('#mos-sign-in-help').hidden=!options.mos;
+  document.querySelector('#password-sign-in').open=!options.mos;
+  const target=new URLSearchParams(location.search).get('returnTo');
+  if(target)document.querySelector('#mos-sign-in').href='/auth/mos?returnTo='+encodeURIComponent(target);
+  if(new URLSearchParams(location.search).get('signIn')==='failed')notice('MOS sign-in could not be completed. Try again, or use your project password.');
+}).catch(()=>{});

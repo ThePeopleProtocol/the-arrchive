@@ -65,6 +65,18 @@ async function jellyfinAccount(account){
   if(!issued?.AccessToken)throw new SetupError('not-ready','The player did not issue an integration key.');
   write('arrchive-jellyfin-key.json',{token:issued.AccessToken});
   await request('jellyfin','/Sessions/Logout',{method:'POST',token:session.AccessToken});
+  return session.User.Id;
+}
+async function oidcOwner(){
+  const account=read('arrchive-account.json',null),subject=process.env.MOS_OIDC_SUBJECT;
+  if(!account||!subject||read('arrchive-auth-state.json',{}).resetPending)throw new SetupError('not-ready','Account setup has not finished.');
+  if(account.oidcSubject&&account.oidcSubject!==subject)throw new SetupError('failed','MOS identity changed. Use password sign-in and review this installation.');
+  let user;
+  if(account.userId)user=await request('jellyfin','/Users/'+encodeURIComponent(account.userId));
+  else user=(await request('jellyfin','/Users')).find(row=>row.Name===account.username&&row.Policy?.IsAdministrator);
+  if(!user?.Policy?.IsAdministrator||user.Policy.IsDisabled)throw new SetupError('failed','The linked project administrator is unavailable.');
+  if(!account.userId||!account.oidcSubject)write('arrchive-account.json',{...account,userId:user.Id,oidcSubject:subject});
+  return user;
 }
 async function managerAccounts(account){
   for(const [service,version]of [['radarr',3],['sonarr',3],['prowlarr',1]]){
@@ -136,6 +148,8 @@ function publicUrls(){
 }
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
+  if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
+  await require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch});
   await downloaderProxy();await libraries();await managerConnections();
 }
 async function provision(account){
@@ -147,14 +161,15 @@ async function provision(account){
   // changing any credential, including when a later integration step fails.
   const authState={epoch:crypto.randomBytes(32).toString('hex'),resetPending:true};
   write('arrchive-auth-state.json',authState);
-  await jellyfinAccount(account);
+  const userId=await jellyfinAccount(account);
   await managerAccounts(account);
   for(let attempt=0;;attempt++){
     try{await libraries();await discoveryAccount(account);break;}
     catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
   }
-  write('arrchive-account.json',{username:account.username});
+  write('arrchive-account.json',{...read('arrchive-account.json',{}),username:account.username,userId});
   write('arrchive-auth-state.json',{...authState,resetPending:false});
+  await require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch});
 }
 async function changeQuality(quality){
   if(!Object.hasOwn(presets,quality))throw new SetupError('failed','Choose one of the three quality presets.');
@@ -163,4 +178,4 @@ async function changeQuality(quality){
   try{await managerConnections(quality);write('arrchive-settings.json',{...before,quality});}
   catch(error){try{await managerConnections(before.quality);}catch{throw new SetupError('not-ready','Quality could not be saved or restored. Check the manager connections before requesting media.');}throw error;}
 }
-module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,presets,mediaStorageAvailable};
+module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,presets,mediaStorageAvailable,oidcOwner};
