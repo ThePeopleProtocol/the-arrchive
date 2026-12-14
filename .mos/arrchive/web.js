@@ -22,6 +22,8 @@ async function refresh({updateQuality=true}={}){
   document.querySelector('#sign-in').hidden=true;document.querySelector('#content').hidden=false;
   for(const element of document.querySelectorAll('[data-admin]'))element.hidden=!status.canManage;
   for(const [name,url]of Object.entries(status.urls))document.getElementById(name).href=url;
+  if(status.watchSignIn)document.querySelector('#watch').href=status.watchSignIn;
+  document.querySelector('#watch small').textContent=status.watchSignIn?'Continue with My Own Suite. Jellyfin has its own session.':'Same project email and password. Jellyfin has its own session.';
   document.querySelector('#watch-address').value=status.urls.watch;
   document.querySelector('#requests-address').value=status.urls.requests;
   document.querySelector('#device-username').value=status.username;

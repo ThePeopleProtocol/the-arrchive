@@ -374,6 +374,7 @@
                          "brand/CREDITS.md",
                          "brand/licenses/jellyfin.txt",
                          "brand/licenses/jellyfin-sso.txt",
+                         "brand/licenses/jellyfin-sso-dependencies.txt",
                          "brand/licenses/seerr.txt",
                          "brand/licenses/radarr.txt",
                          "brand/licenses/sonarr.txt",

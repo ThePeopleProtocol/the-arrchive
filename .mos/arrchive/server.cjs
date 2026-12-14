@@ -162,7 +162,8 @@ const server=http.createServer(async(request,response)=>{
         sources=indexers.length;const enabled=rows=>rows.filter(row=>row.enableAutomaticSearch||row.enableRss).length;
         searchable={movies:enabled(movies),series:enabled(series)};
       }catch{}
-      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls:runtime.publicUrls(),sources,searchable,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+      const urls=runtime.publicUrls();
+      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls,watchSignIn:signedIn.auth==='oidc'&&oidc.enabled()?urls.watch+'sso/oidc/start/mos':null,authMode:signedIn.auth==='oidc'?'mos':'password',sources,searchable,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
     }
     if(url.pathname==='/api/source-setup'){
       const access=await administrator(signedIn);
