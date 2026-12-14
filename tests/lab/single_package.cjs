@@ -48,7 +48,7 @@ async function main(){
       await run('docker',['build','-q','-t',image,'-f',path.join(directory,service.dockerfile),directory],{timeout:300000});
       const container=prefix+'-'+id,args=['run','-d','--name',container,'--network',network,'--network-alias',id];
       containers.push(container);
-      for(const [name,value]of Object.entries(service.env || {}))args.push('-e',name+'='+render(value));
+      for(const [name,value]of Object.entries(service.env || {}))if(!value.includes('${oidc.'))args.push('-e',name+'='+render(value));
       for(const specification of service.volumes || []){
         const [name,target]=specification.split(':');const volume=prefix+'-'+name;volumes.add(volume);args.push('-v',volume+':'+target);
       }
