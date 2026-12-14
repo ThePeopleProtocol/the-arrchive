@@ -33,7 +33,7 @@ Updates request a native configuration backup. A coordinated upstream database m
 MOS account changes write a new non-secret revocation epoch before changing a
 credential. The hub checks it on every request. A failed partial reset leaves
 sign-in unavailable until MOS successfully retries; an old project session does
-not survive that failure. Each browser login has a unique Jellyfin device/token,
+not survive that failure. Each password browser login has a unique Jellyfin device/token,
 and project logout revokes that token without logging out another browser.
 Queued quality changes recheck authorization before executing. Jellyfin's native
 password API revokes the affected user's old tokens, including paired devices.
@@ -59,7 +59,7 @@ describe the upstream mechanisms.
 The authenticated device section supplies addresses, the signed-in username and
 copy buttons. Its pairing form calls Jellyfin's official
 [Quick Connect API](https://jellyfin.org/docs/general/server/quick-connect/) using
-the current user's token. It cannot choose another user's ID. Six-digit input,
+the current user's token, or the explicitly linked owner ID for MOS sign-in. Browser input cannot choose another user's ID. Six-digit input,
 same-origin writes, session validation and an attempt limit protect approval.
 Only approve codes displayed on your own devices. No machine keys are exposed.
 Seerr-compatible client availability and accepted authentication methods vary;
@@ -76,15 +76,42 @@ into its WebUI, or claim shared logout. See the upstream
 [authentication middleware](https://github.com/seerr-team/seerr/blob/v3.5.2/server/middleware/auth.ts)
 and [authentication routes](https://github.com/seerr-team/seerr/blob/v3.5.2/server/routes/auth.ts).
 
-Jellyfin Web has no supported core handoff for silently inheriting the project's
-browser login. Available OIDC plugins add another dependency and commonly write
-the Web client's credential storage; native clients also need their own flow.
-Seerr's OIDC preview is not a stable integration contract. Those integrations
-are held rather than introducing an identity provider, browser-storage rewriting,
-or experimental builds. Watch and Discover therefore remain public navigation
-links, explicitly describing their separate sessions. Official upstream logos
-identify the services; [artwork sources and attribution](brand/CREDITS.md) are
-shipped with the package.
+## Optional MOS owner sign-in
+
+The package declares MOS staging's `oidc` contract. External packages are opted
+out until the owner enables **Sign in with My Own Suite** in MOS. The hub reads
+`MOS_OIDC_ISSUER`, `MOS_OIDC_CLIENT_ID`, `MOS_OIDC_CLIENT_SECRET` and
+`MOS_OIDC_SUBJECT` from that projection. The client secret also reaches Jellyfin,
+which reads it by environment reference; it is never copied into plugin XML.
+
+The hub uses pinned `openid-client` 6.9.1 with authorization code, S256 PKCE,
+one-use browser-bound state, nonce, issuer/audience checks and explicit RS256
+signature verification. Pending transactions expire after five minutes. OIDC
+sessions live only in memory and expire within fifteen minutes or the ID token's
+expiry, whichever is earlier. Userinfo and the linked Jellyfin administrator's
+current policy are rechecked with the same five-second maximum cache as local
+sessions. MOS password changes to this app still rotate the project epoch.
+
+The stable MOS owner subject links to the already provisioned Jellyfin user ID.
+Migration uses only this package's recorded administrator, never an email or name
+from an incoming token. A conflicting identity link fails closed. Household
+accounts and project/Jellyfin password sign-in remain available.
+
+Jellyfin uses the pinned community `be-nj/jellyfin-sso` plugin 1.12.26.0. Its
+release ZIP is SHA-256 verified at image build time. Configuration and explicit
+account links use its administrator APIs. Account creation, permission sync,
+self-service linking and picture sync are disabled for the MOS provider. The
+project does not rewrite native pages or credential storage; the plugin owns
+its supported web login flow. Source and bundled-library license notices ship
+with the image. An OIDC-signed-in owner's Watch tile opens that provider directly;
+password-signed-in household members retain the ordinary Jellyfin entry point.
+
+**Sign-out remains per application.** MOS's staging provider has known logout and
+revocation gaps. A MOS logout must not be presented as ending all already issued
+app sessions. Seerr 3.5.2 still has no stable OIDC integration in this package;
+its experimental preview is not shipped. Watch and Discover therefore remain
+public navigation links, with their separate sessions explained. Official logos
+and [artwork attribution](brand/CREDITS.md) identify the services.
 
 ## Guided source setup boundary
 
@@ -98,13 +125,15 @@ test confirms reachability, not reputation, content safety, permission to use a
 provider or future availability. Adding every reachable provider increases
 outbound requests and duplicates without establishing trust.
 
-No tracker allowlist or automatic source addition is shipped: deciding which
-third-party providers the project endorses needs an explicit curation policy.
-The current improvement reports missing automatic-search indexers separately
-for movies and series, rather than treating a raw source count as usable setup.
-[Prowlarr's guide](https://wiki.servarr.com/prowlarr/quick-start-guide) documents
-its category filtering, tests and 1?50 priority scale. No existing source is
-changed by viewing this status.
+Two opt-in presets use reviewed primary addresses and Prowlarr's live schemas.
+Each configuration is tested before it is saved; failures are skipped, existing
+providers are preserved, and retries do not duplicate them. The background job
+rechecks its initiating administrator's authorization before writes and sync.
+Neither preset runs automatically. Provider concerns and a copyright notice are
+visible before adding anything; a connection test is not a safety endorsement.
+The repository's `docs/SOURCE_PRESETS.md` records the curation policy. Manual
+public/private source management remains in Prowlarr. Readiness reports missing
+movie/series automatic-search indexers independently of the raw source count.
 
 The pinned Servarr builds can emit integration keys in their unfiltered console
 HTTP-error messages even though their native file targets cleanse those values.

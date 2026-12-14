@@ -4,7 +4,7 @@ async function configure({request,owner,watchUrl,env=process.env}){
   const current=config.Providers.find(row=>row.Id===providerId);
   const enabled=['MOS_OIDC_ISSUER','MOS_OIDC_CLIENT_ID','MOS_OIDC_CLIENT_SECRET','MOS_OIDC_SUBJECT'].every(name=>Boolean(env[name]));
   if(!enabled&&!current)return;
-  const provider={...(current||{}),Id:providerId,Name:'My Own Suite',Enabled:enabled,Authority:env.MOS_OIDC_ISSUER||current?.Authority||'',ClientId:env.MOS_OIDC_CLIENT_ID||current?.ClientId||'',ClientType:1,ConfidentialSecretRef:'env:MOS_OIDC_CLIENT_SECRET',Scopes:['openid','profile','email','groups'],GroupsClaim:'groups',CreateAccounts:false,ManagePermissions:false,AcceptBackChannelLogout:false,SigningAlgorithms:['RS256'],EndpointHosts:[]};
+  const provider={...(current||{}),Id:providerId,Name:'My Own Suite',Enabled:enabled,Authority:env.MOS_OIDC_ISSUER||current?.Authority||'',ClientId:env.MOS_OIDC_CLIENT_ID||current?.ClientId||'',ClientType:typeof current?.ClientType==='string'?'Confidential':1,ConfidentialSecretRef:'env:MOS_OIDC_CLIENT_SECRET',Scopes:['openid','profile','email','groups'],GroupsClaim:'groups',CreateAccounts:false,ManagePermissions:false,AcceptBackChannelLogout:false,SigningAlgorithms:['RS256'],EndpointHosts:[]};
   if(enabled){
     const user=await owner();
     const links=(config.Links||[]).filter(row=>row.ProviderId===providerId);

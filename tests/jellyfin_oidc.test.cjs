@@ -26,3 +26,21 @@ test('OIDC opt-out disables only the managed provider and keeps links and other 
   await configure({...f.options,env:{},owner:()=>{throw Error('Owner should not be read');}});
   assert.equal(f.state().Providers[0].Enabled,true);assert.equal(f.state().Providers[1].Enabled,false);assert.equal(f.state().Links.length,1);
 });
+test('a concurrent matching link is accepted, but a conflicting one is never adopted',async()=>{
+  for(const conflict of [false,true]){
+    const f=fixture(),original=f.options.request;
+    f.options.request=async(service,route,options={})=>{
+      if(route.endsWith('/links')&&options.method==='POST'){
+        await original(service,route,{...options,data:{...options.data,...(conflict?{JellyfinUserId:'ffffffffffffffffffffffffffffffff'}:{})}});
+        throw Object.assign(Error('Link already created'),{statusCode:409});
+      }
+      return original(service,route,options);
+    };
+    if(conflict)await assert.rejects(configure(f.options));else await assert.doesNotReject(configure(f.options));
+    assert.equal(f.state().Links.length,1);
+  }
+});
+test('Jellyfin string enum responses do not cause repeated configuration writes',async()=>{
+  const f=fixture();await configure(f.options);f.state().Providers[0].ClientType='Confidential';
+  const count=f.writes.length;await configure(f.options);assert.equal(f.writes.length,count);
+});

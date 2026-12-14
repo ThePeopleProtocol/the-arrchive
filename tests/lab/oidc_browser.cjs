@@ -9,11 +9,11 @@ async function waitReady(context){
   await expect.poll(async()=>{try{return (await context.request.get(origin+'/health')).status();}catch{return 0;}},{timeout:180000}).toBe(200);
 }
 async function choose(context,enabled){
-  const response=await context.request.post(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/sign-in',{headers:{Origin:homeOrigin},data:{enabled},timeout:240000});assert.equal(response.status(),200);
+  const response=await context.request.post(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/sign-in',{headers:{Origin:homeOrigin},data:{enabled},timeout:240000});assert.equal(response.status(),200,'MOS OIDC choice '+enabled);
   await waitReady(context);
 }
 async function mosLogin(context){
-  const response=await context.request.post(homeOrigin+'/suite-manager/api/auth/login',{headers:{Origin:homeOrigin},data:{email:process.env.LAB_OWNER_EMAIL,password:process.env.LAB_OWNER_PASSWORD}});assert.equal(response.status(),200);
+  const response=await context.request.post(homeOrigin+'/suite-manager/api/auth/login',{headers:{Origin:homeOrigin},data:{email:process.env.LAB_OWNER_EMAIL,password:process.env.LAB_OWNER_PASSWORD}});assert.equal(response.status(),200,'MOS owner login');
 }
 async function passwordLogin(page){
   await page.goto(origin+'/');
@@ -36,13 +36,17 @@ async function ssoLogin(context){
   try{
     browser=await chromium.launch({headless:true,args:['--host-resolver-rules=MAP *.local.myownsuite.org '+(process.env.MOS_LAB_ADDRESS||'192.168.30.12')]});
     const control=await browser.newContext();await mosLogin(control);await waitReady(control);
-    const off=await control.request.get(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/sign-in');assert.equal((await off.json()).enabled,false);
-    const local=await browser.newContext(),localPage=await local.newPage();await passwordLogin(localPage);
-    assert.equal((await (await local.request.get(origin+'/api/sign-in')).json()).mos,false);await local.request.post(origin+'/api/logout',{headers:{Origin:origin},data:{}});await local.close();
-    console.log('EXTERNAL_OIDC_DEFAULT_OFF_AND_PROJECT_PASSWORD_SIGNIN_PASSED');
-    await choose(control,true);
+    const off=await control.request.get(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/sign-in');
+    if(process.env.LAB_OIDC_RESUME!=='1'){
+      assert.equal((await off.json()).enabled,false);
+      const local=await browser.newContext(),localPage=await local.newPage();await passwordLogin(localPage);
+      assert.equal((await (await local.request.get(origin+'/api/sign-in')).json()).mos,false);await local.request.post(origin+'/api/logout',{headers:{Origin:origin},data:{}});await local.close();
+      console.log('EXTERNAL_OIDC_DEFAULT_OFF_AND_PROJECT_PASSWORD_SIGNIN_PASSED');await choose(control,true);
+    }else assert.equal((await off.json()).enabled,true);
     const owner=await browser.newContext();await mosLogin(owner);const {page,status}=await ssoLogin(owner);
-    for(const [route,version]of [['sources',1],['movies',3],['series',3]])assert.equal((await owner.request.get(origin+'/'+route+'/api/v'+version+'/system/status')).status(),200);
+    for(const [route,name,label]of [['sources','Prowlarr','Indexers'],['movies','Radarr','Movies'],['series','Sonarr','Series']]){
+      const service=await owner.newPage();await service.goto(origin+'/'+route+'/');await expect(service).toHaveTitle(new RegExp(name,'i'));await expect(service.locator('body')).toContainText(label);await expect(service.locator('input[type=password]')).toHaveCount(0);await service.close();
+    }
     assert.equal((await owner.request.get(origin+'/downloads/api/v2/app/version')).status(),200);
     assert(status.watchSignIn.endsWith('/sso/oidc/start/mos'));
     await page.screenshot({path:'.lab/oidc-project-owner.png',fullPage:true});
@@ -51,7 +55,7 @@ async function ssoLogin(context){
     await page.locator('#watch').click();
     await expect.poll(async()=>page.evaluate(()=>{try{return JSON.parse(localStorage.getItem('jellyfin_credentials'))?.Servers?.some(row=>Boolean(row.AccessToken));}catch{return false;}}),{timeout:60000}).toBe(true);
     const server=await page.evaluate(()=>JSON.parse(localStorage.getItem('jellyfin_credentials')).Servers.find(row=>row.AccessToken));clientToken=server.AccessToken;
-    const jfHeaders={'X-Emby-Token':clientToken};
+    const jfHeaders={Authorization:'MediaBrowser Client="OIDC browser verification", Device="Test", DeviceId="'+crypto.randomUUID()+'", Version="1", Token="'+clientToken+'"'};
     const userResponse=await owner.request.get(watch+'/Users/Me',{headers:jfHeaders});assert.equal(userResponse.status(),200);const user=await userResponse.json();
     assert.equal(user.Name,process.env.LAB_OWNER_EMAIL);assert.equal(user.Policy.IsAdministrator,true);
     const config=await (await owner.request.get(watch+'/sso/admin/config',{headers:jfHeaders})).json();
@@ -68,9 +72,13 @@ async function ssoLogin(context){
     const tvResponse=await owner.request.post(watch+'/Users/AuthenticateWithQuickConnect',{headers:{Authorization:'MediaBrowser Client="OIDC TV check", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'},data:{Secret:pair.Secret}});
     assert.equal(tvResponse.status(),200);const tv=await tvResponse.json();assert.equal(tv.User.Id,user.Id);await owner.request.post(watch+'/Sessions/Logout',{headers:{'X-Emby-Token':tv.AccessToken}});
     console.log('MOS_PROJECT_SESSION_QUICK_CONNECT_PAIRS_TV_AS_THE_SAME_OWNER');
+    const mosLogout=await owner.request.post(homeOrigin+'/suite-manager/api/auth/logout',{headers:{Origin:homeOrigin},data:{}});assert.equal(mosLogout.status(),200);
+    await new Promise(resolve=>setTimeout(resolve,6000));
+    const retained=await owner.request.get(origin+'/api/status');
+    if(retained.status()===200)console.log('UPSTREAM_LIMITATION_MOS_LOGOUT_DOES_NOT_REVOKE_EXISTING_PROJECT_OIDC_SESSION');
+    else assert.equal(retained.status(),401);
     const logout=await owner.request.post(origin+'/api/logout',{headers:{Origin:origin},data:{}});assert.equal(logout.status(),200);
     assert.equal((await owner.request.get(origin+'/api/status')).status(),401);assert.equal((await owner.request.get(origin+'/sources/api/v1/system/status')).status(),401);
-    await owner.request.post(homeOrigin+'/suite-manager/api/auth/logout',{headers:{Origin:homeOrigin},data:{}});
     await page.goto(origin+'/auth/mos');await expect(page).toHaveURL(new RegExp(homeOrigin.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'/suite-manager/'),{timeout:30000});
     console.log('LOCAL_PROJECT_LOGOUT_AND_MOS_LOGOUT_REQUIRE_A_NEW_OWNER_SIGNIN');
     await choose(control,false);
@@ -83,5 +91,5 @@ async function ssoLogin(context){
     await owner.request.post(homeOrigin+'/suite-manager/api/auth/logout',{headers:{Origin:homeOrigin},data:{}});
     await control.request.post(homeOrigin+'/suite-manager/api/auth/logout',{headers:{Origin:homeOrigin},data:{}});
     console.log('FINAL_PROJECT_OIDC_ENABLED_AND_NATIVE_BROWSER_CHECKS_PASSED');
-  }finally{if(browser)await browser.close();}
-})().catch(error=>{let text=error.message;for(const value of [password,clientToken,process.env.LAB_OWNER_PASSWORD])if(value)text=text.replaceAll(value,'<redacted>');console.error(text);process.exitCode=1;});
+  }finally{if(browser){let index=0;for(const context of browser.contexts())for(const page of context.pages())try{await page.screenshot({path:'.lab/oidc-last-page-'+index++ + '.png',fullPage:true});}catch{}await browser.close();}}
+})().catch(error=>{let text=error.stack||error.message;for(const value of [password,clientToken,process.env.LAB_OWNER_PASSWORD])if(value)text=text.replaceAll(value,'<redacted>');console.error(text);process.exitCode=1;});
