@@ -7,7 +7,7 @@ const {loadOidcState}=require(path.join(mos,'suite-manager/backend/src/oidc/oidc
 const oidc=require(path.join(process.env.OIDC_TEST_MODULE_ROOT,'oidc.cjs'));
 const state=loadOidcState(path.join(root,'.lab/oidc-protocol-state'));
 const clientId='project-protocol-test',secret=crypto.randomBytes(32).toString('hex'),ownerCookie=crypto.randomBytes(32).toString('hex');
-let issuer,server,available=true;
+let issuer,server,available=true,corruptToken=false,signatureAltered=false;
 const app='https://localhost:33333';
 const service=new OidcProviderService({
   clients:{issuer:()=>issuer,requiresPkce:()=>true,find:id=>available&&id===clientId?{client_id:clientId,client_secret:secret,grant_types:['authorization_code'],redirect_uris:[app+'/auth/mos/callback'],response_types:['code'],token_endpoint_auth_method:'client_secret_basic'}:undefined},
@@ -32,7 +32,18 @@ async function begin(){return oidc.begin({headers:{}},new URL(app+'/auth/mos?ret
 const request=start=>({headers:{cookie:start.cookie.split(';')[0]}});
 (async()=>{
   try{
-    server=https.createServer({key:fs.readFileSync(process.env.OIDC_TEST_KEY),cert:fs.readFileSync(process.env.OIDC_TEST_CERT)},(req,res)=>{req.headers['x-forwarded-proto']='https';void service.handle(req,res).catch(()=>{res.writeHead(500);res.end();});});
+    server=https.createServer({key:fs.readFileSync(process.env.OIDC_TEST_KEY),cert:fs.readFileSync(process.env.OIDC_TEST_CERT)},(req,res)=>{
+      req.headers['x-forwarded-proto']='https';
+      if(req.url==='/oidc/token'&&corruptToken){
+        const end=res.end.bind(res);
+        res.end=(body,...args)=>{
+          const value=JSON.parse(body.toString()),parts=value.id_token.split('.');
+          parts[2]=(parts[2][0]==='a'?'b':'a')+parts[2].slice(1);value.id_token=parts.join('.');signatureAltered=true;
+          return end(JSON.stringify(value),...args);
+        };
+      }
+      void service.handle(req,res).catch(()=>{res.writeHead(500);res.end();});
+    });
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));issuer='https://localhost:'+server.address().port+'/oidc';
     Object.assign(process.env,{PUBLIC_SCHEME:'https',PUBLIC_HOST:'localhost:33333',MOS_OIDC_ISSUER:issuer,MOS_OIDC_CLIENT_ID:clientId,MOS_OIDC_CLIENT_SECRET:secret,MOS_OIDC_SUBJECT:state.subject});
     const start=await begin(),url=await callback(start),result=await oidc.complete(request(start),url);
@@ -44,6 +55,8 @@ const request=start=>({headers:{cookie:start.cookie.split(';')[0]}});
     const changed=await begin(),changedUrl=await callback(changed);changedUrl.searchParams.set('state','forged');await assert.rejects(oidc.complete(request(changed),changedUrl));
     const browser=await begin();await assert.rejects(oidc.complete({headers:{}},await callback(browser)),/expired/);
     console.log('NONCE_PKCE_STATE_AND_BROWSER_BINDING_TAMPERING_REJECTED');
+    corruptToken=true;const signed=await begin();await assert.rejects(oidc.complete(request(signed),await callback(signed)));assert(signatureAltered);corruptToken=false;
+    console.log('ALTERED_ID_TOKEN_SIGNATURE_REJECTED');
     available=false;service.forgetClient(clientId);await assert.rejects(oidc.verify(result.accessToken));
     console.log('PROVIDER_CLIENT_REVOCATION_REJECTED');
   }finally{if(server)await new Promise(resolve=>server.close(resolve));}

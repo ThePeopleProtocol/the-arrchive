@@ -10,7 +10,7 @@ function cookie(value,expired=false){return transactionCookie+'='+value+'; HttpO
 async function configuration(){
   if(!enabled())throw Error('MOS sign-in is disabled');
   const client=await import('openid-client');
-  discovered??=client.discovery(new URL(process.env.MOS_OIDC_ISSUER),process.env.MOS_OIDC_CLIENT_ID,undefined,client.ClientSecretBasic(process.env.MOS_OIDC_CLIENT_SECRET),{timeout:10}).catch(error=>{discovered=null;throw error;});
+  discovered??=client.discovery(new URL(process.env.MOS_OIDC_ISSUER),process.env.MOS_OIDC_CLIENT_ID,{id_token_signed_response_alg:'RS256'},client.ClientSecretBasic(process.env.MOS_OIDC_CLIENT_SECRET),{timeout:10,execute:[client.enableNonRepudiationChecks]}).catch(error=>{discovered=null;throw error;});
   const config=await discovered;
   return {client,config};
 }
