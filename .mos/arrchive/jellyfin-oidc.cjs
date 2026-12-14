@@ -9,7 +9,7 @@ async function configure({request,owner,watchUrl,env=process.env}){
     const user=await owner();
     const links=(config.Links||[]).filter(row=>row.ProviderId===providerId);
     if(links.some(row=>(row.Sub===env.MOS_OIDC_SUBJECT&&row.JellyfinUserId.replaceAll('-','')!==user.Id.replaceAll('-',''))||(row.Sub!==env.MOS_OIDC_SUBJECT&&row.JellyfinUserId.replaceAll('-','')===user.Id.replaceAll('-',''))))throw Error('Conflicting Jellyfin identity link');
-    const next={...config,PublicAddress:watchUrl.replace(/\/$/,''),AllowSelfServiceLinking:false,SyncProfilePictures:false,SignOutOfIdentityProvider:false,InjectLoginButtonIntoForm:false,AddLoginButtonToBranding:true,Providers:[...config.Providers.filter(row=>row.Id!==providerId),provider]};
+    const next={...config,PublicAddress:watchUrl.replace(/\/$/,''),AllowSelfServiceLinking:false,SyncProfilePictures:false,UseProviderLogos:false,SignOutOfIdentityProvider:false,InjectLoginButtonIntoForm:false,AddLoginButtonToBranding:true,Providers:[...config.Providers.filter(row=>row.Id!==providerId),provider]};
     if(JSON.stringify(next)!==JSON.stringify(config))await request('jellyfin','/sso/admin/config',{method:'POST',data:next});
     if(!links.some(row=>row.Sub===env.MOS_OIDC_SUBJECT))await request('jellyfin','/sso/admin/links',{method:'POST',data:{ProviderId:providerId,Sub:env.MOS_OIDC_SUBJECT,JellyfinUserId:user.Id}});
   }else if(current.Enabled){

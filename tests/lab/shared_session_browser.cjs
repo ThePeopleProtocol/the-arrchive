@@ -16,6 +16,7 @@ function remote(action,payload){
 }
 async function signIn(context,who,start=origin+'/'){
   const page=await context.newPage();await page.goto(start);
+  if(!await page.locator('#login').isVisible())await page.locator('#password-sign-in summary').click();
   await page.getByLabel('Email',{exact:true}).fill(who.username);await page.getByLabel('Password',{exact:true}).fill(who.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#content')).toBeVisible();return page;
 }
 const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]];
@@ -55,6 +56,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     const admin=await browser.newContext(),errors=[],live={},connections={};admin.setDefaultTimeout(20000);
     const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];connections[prefix]=(connections[prefix]||0)+1;socket.on('framereceived',()=>{live[prefix]=true;});});};
     const first=await admin.newPage();register(first);await first.goto(origin+'/sources/settings/indexers');
+    if(!await first.locator('#login').isVisible())await first.locator('#password-sign-in summary').click();
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
     const sourceHome=await admin.newPage();await sourceHome.goto(origin+'/');

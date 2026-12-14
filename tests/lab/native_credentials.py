@@ -27,7 +27,7 @@ for package, service in containers:
     info = json.loads(subprocess.check_output(['docker', 'container', 'inspect', name]))[0]
     environment = dict(value.split('=', 1) for value in info['Config']['Env'])
     assert all(password not in value.encode() for value in environment.values()), 'Test password found in an app environment'
-    for key in ['MOS_API_KEY', 'API_KEY', 'MOS_RADARR_API_KEY', 'MOS_SONARR_API_KEY', 'MOS_QBT_KEY_MATERIAL', 'RADARR_KEY', 'SONARR_KEY', 'PROWLARR_KEY', 'SEERR_KEY', 'QBITTORRENT_KEY']:
+    for key in ['MOS_API_KEY', 'API_KEY', 'MOS_RADARR_API_KEY', 'MOS_SONARR_API_KEY', 'MOS_QBT_KEY_MATERIAL', 'RADARR_KEY', 'SONARR_KEY', 'PROWLARR_KEY', 'SEERR_KEY', 'QBITTORRENT_KEY', 'MOS_OIDC_CLIENT_SECRET']:
         if environment.get(key):
             keys.add(environment[key].encode())
     if single_package and service == 'arrchive':
