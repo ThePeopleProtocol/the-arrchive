@@ -66,7 +66,9 @@ const server=http.createServer(async(request,response)=>{
           const next=await oidc.begin(request,url,state.epoch);
           response.writeHead(302,{Location:next.location,'Set-Cookie':next.cookie,'Cache-Control':'no-store'});response.end();return;
         }
-        const result=await oidc.complete(request,url),user=await runtime.oidcOwner(),after=authState();
+        const result=await oidc.complete(request,url),user=await runtime.oidcOwner();
+        await runtime.configureOidc();
+        const after=authState();
         if(after.resetPending||after.epoch!==result.epoch)throw Error('Account changed');
         const previous=session(request);if(previous){sessions.delete(sessionToken(request));void revoke(previous);}
         for(const [id,value]of sessions)if(value.expires<Date.now())sessions.delete(id);

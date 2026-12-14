@@ -146,10 +146,14 @@ function publicUrls(){
   const first=dot<0?host:host.slice(0,dot),domain=dot<0?'':host.slice(dot);
   return Object.fromEntries(['watch','requests','sources','movies','series','downloads'].map(suffix=>[suffix,['sources','movies','series','downloads'].includes(suffix)?scheme+'://'+host+'/'+suffix+'/':scheme+'://'+first+'-'+suffix+domain+'/']));
 }
+let oidcWork;
+function configureOidc(){
+  return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch}).finally(()=>{oidcWork=null;});
+}
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
   if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
-  await require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch});
+  await configureOidc();
   await downloaderProxy();await libraries();await managerConnections();
 }
 async function provision(account){
@@ -169,7 +173,7 @@ async function provision(account){
   }
   write('arrchive-account.json',{...read('arrchive-account.json',{}),username:account.username,userId});
   write('arrchive-auth-state.json',{...authState,resetPending:false});
-  await require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch});
+  await configureOidc();
 }
 async function changeQuality(quality){
   if(!Object.hasOwn(presets,quality))throw new SetupError('failed','Choose one of the three quality presets.');
@@ -178,4 +182,4 @@ async function changeQuality(quality){
   try{await managerConnections(quality);write('arrchive-settings.json',{...before,quality});}
   catch(error){try{await managerConnections(before.quality);}catch{throw new SetupError('not-ready','Quality could not be saved or restored. Check the manager connections before requesting media.');}throw error;}
 }
-module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,presets,mediaStorageAvailable,oidcOwner};
+module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,presets,mediaStorageAvailable,oidcOwner,configureOidc};

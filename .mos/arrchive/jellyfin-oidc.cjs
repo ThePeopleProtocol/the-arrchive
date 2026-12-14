@@ -11,7 +11,14 @@ async function configure({request,owner,watchUrl,env=process.env}){
     if(links.some(row=>(row.Sub===env.MOS_OIDC_SUBJECT&&row.JellyfinUserId.replaceAll('-','')!==user.Id.replaceAll('-',''))||(row.Sub!==env.MOS_OIDC_SUBJECT&&row.JellyfinUserId.replaceAll('-','')===user.Id.replaceAll('-',''))))throw Error('Conflicting Jellyfin identity link');
     const next={...config,PublicAddress:watchUrl.replace(/\/$/,''),AllowSelfServiceLinking:false,SyncProfilePictures:false,UseProviderLogos:false,SignOutOfIdentityProvider:false,InjectLoginButtonIntoForm:false,AddLoginButtonToBranding:true,Providers:[...config.Providers.filter(row=>row.Id!==providerId),provider]};
     if(JSON.stringify(next)!==JSON.stringify(config))await request('jellyfin','/sso/admin/config',{method:'POST',data:next});
-    if(!links.some(row=>row.Sub===env.MOS_OIDC_SUBJECT))await request('jellyfin','/sso/admin/links',{method:'POST',data:{ProviderId:providerId,Sub:env.MOS_OIDC_SUBJECT,JellyfinUserId:user.Id}});
+    if(!links.some(row=>row.Sub===env.MOS_OIDC_SUBJECT)){
+      try{await request('jellyfin','/sso/admin/links',{method:'POST',data:{ProviderId:providerId,Sub:env.MOS_OIDC_SUBJECT,JellyfinUserId:user.Id}});}
+      catch(error){
+        if(error.statusCode!==409)throw error;
+        const latest=await request('jellyfin','/sso/admin/config');
+        if(!latest.Links.some(row=>row.ProviderId===providerId&&row.Sub===env.MOS_OIDC_SUBJECT&&row.JellyfinUserId.replaceAll('-','')===user.Id.replaceAll('-','')))throw error;
+      }
+    }
   }else if(current.Enabled){
     await request('jellyfin','/sso/admin/config',{method:'POST',data:{...config,Providers:config.Providers.map(row=>row.Id===providerId?{...row,Enabled:false}:row)}});
   }

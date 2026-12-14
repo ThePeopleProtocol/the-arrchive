@@ -38,7 +38,7 @@ async function ssoLogin(context){
     const control=await browser.newContext();await mosLogin(control);await waitReady(control);
     const off=await control.request.get(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/sign-in');assert.equal((await off.json()).enabled,false);
     const local=await browser.newContext(),localPage=await local.newPage();await passwordLogin(localPage);
-    assert.equal((await (await local.request.get(origin+'/api/sign-in')).json()).mos,false);await local.close();
+    assert.equal((await (await local.request.get(origin+'/api/sign-in')).json()).mos,false);await local.request.post(origin+'/api/logout',{headers:{Origin:origin},data:{}});await local.close();
     console.log('EXTERNAL_OIDC_DEFAULT_OFF_AND_PROJECT_PASSWORD_SIGNIN_PASSED');
     await choose(control,true);
     const owner=await browser.newContext();await mosLogin(owner);const {page,status}=await ssoLogin(owner);
@@ -63,7 +63,7 @@ async function ssoLogin(context){
     assert.equal(nativePassword.status(),200);const native=await nativePassword.json();assert.equal(native.User.Id,user.Id);
     await owner.request.post(watch+'/Sessions/Logout',{headers:{'X-Emby-Token':native.AccessToken}});
     console.log('JELLYFIN_PASSWORD_STILL_WORKS_AFTER_OIDC_LOGIN');
-    const pair=await (await owner.request.post(watch+'/QuickConnect/Initiate')).json();assert(pair.Code&&pair.Secret);
+    const pair=await (await owner.request.post(watch+'/QuickConnect/Initiate',{headers:{Authorization:'MediaBrowser Client="OIDC TV check", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}})).json();assert(pair.Code&&pair.Secret);
     const approval=await owner.request.post(origin+'/api/quick-connect',{headers:{Origin:origin},data:{code:pair.Code}});assert.equal(approval.status(),200);
     const tvResponse=await owner.request.post(watch+'/Users/AuthenticateWithQuickConnect',{headers:{Authorization:'MediaBrowser Client="OIDC TV check", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'},data:{Secret:pair.Secret}});
     assert.equal(tvResponse.status(),200);const tv=await tvResponse.json();assert.equal(tv.User.Id,user.Id);await owner.request.post(watch+'/Sessions/Logout',{headers:{'X-Emby-Token':tv.AccessToken}});
