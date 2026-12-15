@@ -58,6 +58,7 @@ reconcile() {
       elif .name=="apiKey" then .value=("qbt_"+$material)
       elif .name=="username" or .name=="password" then .value=""
       elif .name=="movieCategory" or .name=="tvCategory" then .value=$category
+      elif .name=="contentLayout" then .value=2
       elif .name=="useSsl" then .value=false else . end)') || return 1
   printf '%s' "$desired" | request POST /downloadclient/test >/dev/null || return 1
   if [[ $existing == null ]]; then

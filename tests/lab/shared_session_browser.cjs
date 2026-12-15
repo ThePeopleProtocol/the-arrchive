@@ -60,6 +60,8 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
     const sourceHome=await admin.newPage();await sourceHome.goto(origin+'/');
+    await sourceHome.locator('[data-preset=selected]>summary').click();
+    await sourceHome.locator('[data-preset=additional]>summary').click();
     await expect(sourceHome.getByRole('button',{name:'Add selected public sources',exact:true})).toBeVisible();
     await expect(sourceHome.getByRole('button',{name:'Add additional public sources',exact:true})).toBeVisible();
     await expect(sourceHome.locator('#source-presets')).toContainText('Historical user-data disclosure concerns');
