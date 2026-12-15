@@ -11,7 +11,9 @@ const execute=promisify(execFile);
 const source=process.env.ARRCHIVE_SOURCE_ROOT || path.resolve(__dirname,'../..');
 const sourceDirectory=path.join(source,'.mos/arrchive');
 const manifest=JSON.parse(fs.readFileSync(path.join(sourceDirectory,'manifest.json')));
-const root=fs.mkdtempSync('/tmp/arrchive-single-package-');
+const temporaryRoot=require('node:os').tmpdir();
+const root=fs.mkdtempSync(path.join(temporaryRoot,'arrchive-single-package-'));
+const harnessContainer=process.env.ARRCHIVE_HARNESS_CONTAINER;
 const directory=path.join(root,'package');
 fs.cpSync(sourceDirectory,directory,{recursive:true});
 for(const name of fs.readdirSync(directory))if(fs.statSync(path.join(directory,name)).isFile())fs.chmodSync(path.join(directory,name),0o640);
@@ -40,6 +42,12 @@ async function main(){
     }
     fs.mkdirSync(path.join(root,'data'),{mode:0o775});fs.chownSync(path.join(root,'data'),61000,61000);fs.chmodSync(path.join(root,'data'),0o2775);
     await run('docker',['network','create',network]);
+    if(harnessContainer){
+      assert(/^project-local-harness-[a-z0-9-]+$/.test(harnessContainer));
+      await run('docker',['network','connect',network,harnessContainer]);
+      const harness=JSON.parse((await run('docker',['inspect',harnessContainer])).stdout)[0];
+      process.env.FIXTURE_BIND_ADDRESS=harness.NetworkSettings.Networks[network].IPAddress;
+    }
     const folder=manifest.storage.folders[0];
     const mounts=[{service:folder.service,path:folder.path,access:folder.access},...folder.additionalMounts];
     assert.equal(new Set(mounts.map(mount=>mount.service)).size,mounts.length);
@@ -62,8 +70,11 @@ async function main(){
         await run('docker',args);
         for(const specification of service.volumes||[]){
           const volume=prefix+'-'+specification.split(':')[0];
-          const target=(await run('docker',['volume','inspect','--format','{{.Mountpoint}}',volume])).stdout.trim();
-          await run('chown',['-R','61000:61000',target]);
+          if(harnessContainer)await run('docker',['run','--rm','--name',prefix+'-permissions-'+id+'-'+specification.split(':')[0],'--user','0:0','--entrypoint','chown','-v',volume+':/fixture',image,'-R','61000:61000','/fixture']);
+          else{
+            const target=(await run('docker',['volume','inspect','--format','{{.Mountpoint}}',volume])).stdout.trim();
+            await run('chown',['-R','61000:61000',target]);
+          }
         }
         await run('docker',['start',container]);
       }else await run('docker',args);
@@ -214,9 +225,10 @@ async function main(){
   let cleanupFailed=false;
   for(const container of containers.reverse())try{await run('docker',['rm','-f',container]);}catch{cleanupFailed=true;}
   for(const volume of volumes)try{await run('docker',['volume','rm',volume]);}catch{cleanupFailed=true;}
+  if(harnessContainer)try{await run('docker',['network','disconnect',network,harnessContainer]);}catch{cleanupFailed=true;}
   try{await run('docker',['network','rm',network]);}catch{cleanupFailed=true;}
   if(cleanupFailed)failure=Error('Fixture cleanup incomplete; inspect only '+root);
-  else{assert(root.startsWith('/tmp/arrchive-single-package-'));fs.rmSync(root,{recursive:true,force:true});console.log('SINGLE_PACKAGE_CLEANUP_PASSED');}
+  else{assert(root.startsWith(path.join(temporaryRoot,'arrchive-single-package-')));fs.rmSync(root,{recursive:true,force:true});console.log('SINGLE_PACKAGE_CLEANUP_PASSED');}
   account.password=null;
   if(failure){let message=failure.message;for(const secret of redactions)message=message.split(secret).join('[redacted]');throw Error(message);}
 }

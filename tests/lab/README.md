@@ -2,9 +2,28 @@
 
 ## Current single-package prototype
 
-`single_package.cjs` requires a disposable Linux Docker host and root. Set `ARRCHIVE_SOURCE_ROOT` to this repository and run `node tests/lab/single_package.cjs`. It builds the eight real service images, creates uniquely named containers/config volumes and one temporary shared media folder, verifies account setup and repetition, gateway authentication, all three quality presets, shared visibility, hardlinks, read-only Jellyfin access, hub restart and bounded credential-log checks. Cleanup removes only its own tracked containers, volumes, network and temporary files. Images remain cached for subsequent runs.
+`single_package.cjs` requires a disposable Linux Docker host and root. Set `ARRCHIVE_SOURCE_ROOT` to this repository and run `node tests/lab/single_package.cjs`. It builds the service images declared in the manifest (currently nine), creates uniquely named containers/config volumes and one temporary shared media folder, verifies account setup and repetition, gateway authentication, all three quality presets, shared visibility, hardlinks, read-only Jellyfin access, hub restart and bounded credential-log checks. Cleanup removes only its own tracked containers, volumes, network and temporary files. Images remain cached for subsequent runs.
 
 Set `ARRCHIVE_WORKFLOW=1 ARRCHIVE_INDEXER=1 FIXTURE_BIND_ADDRESS=<lab-private-ip>` to add the generated-video request/search/download/import/indexing/byte-range workflow. The fixture uses a real title only for metadata matching; it serves its own generated video rather than the named film. It needs ordinary metadata connectivity and temporarily serves its fixture on the lab's private network. It does not publish the applications' administration ports.
+
+For archive qualification, add `ARRCHIVE_ARCHIVE=zip` or `rar`, optionally
+`ARRCHIVE_MEDIA=tv`, and `ARRCHIVE_QUALITY=saver`, `balanced` or `bluray`.
+`ARRCHIVE_UNPACKERR_FAST=1` shortens only the isolated fixture's extraction and
+cleanup delays; production retains its normal delays. The test verifies the
+original archive and imported video's hashes and cleanup after extractor restart.
+Single-file RAR television currently exposes a Sonarr import failure; see the
+validation record. Do not treat successful extraction alone as an end-to-end pass.
+
+Docker Desktop can run the controller inside a disposable Linux container with
+Node 22, Python 3, Docker CLI/buildx and standard Linux utilities. Mount this
+repository read-only, the local Docker socket, and a uniquely named daemon-host
+temporary directory at the same absolute path inside the controller. Set
+`TMPDIR` to that directory and `ARRCHIVE_HARNESS_CONTAINER` to the controller's
+name (`project-local-harness-` followed by lowercase letters, digits or hyphens).
+The harness joins its own fixture network for direct API access and uses temporary
+helpers to set volume ownership. Select `--context desktop-linux` explicitly for
+host Docker commands. This grants the controller local Docker access; run only
+trusted test code. It does not require a MOS server or qualify native installation.
 
 This is not a native MOS installation check. MOS staging implements the intra-app `additionalMounts` contract for MOS 0.25.0, including ownerless drive mounts and writer services running as UID/GID 61000. The isolated harness uses that writer identity and configuration-volume ownership too. Separate native physical-NTFS qualification is recorded in the validation record; earlier exFAT results used the preceding implementation. Do not bypass the guard on MOS builds lacking this amendment or use the harness as an installer.
 

@@ -2,6 +2,48 @@
 
 ## Current single-package prototype
 
+### Archive extraction prototype - 2026-12-16
+
+Local package 0.5.0 adds digest-pinned Unpackerr 1.1.1 as a ninth background
+service. No code was pushed and no maintainer message was sent.
+
+- Local package checks and all 22 unit tests passed.
+- The isolated Balanced movie/ZIP workflow passed automatic Prowlarr release
+  selection, qBittorrent download, extraction, hardlink import and Jellyfin
+  playback. Extractor restart and subsequent cleanup preserved the imported
+  video and the unchanged original seeding archive.
+- The same run passed private read-only monitoring, account provisioning/repeat,
+  shared-session gateway/downloader checks, all quality presets, original-title
+  profile preservation, password rotation, partial-reset recovery, disabled-user
+  rejection, restart persistence, credential-log checks and complete cleanup.
+- Testing reproduced an import failure for a single-file movie archive torrent
+  using the original download layout. The managers' supported qBittorrent
+  Subfolder content layout (value 2) resolved the Radarr case. Existing torrents
+  are not moved. This does not resolve every Sonarr archive case (see below).
+- Native backup ec4e9128-f465-4fea-b98d-e750429663b2 completed and its integrity
+  validation passed before the attempted update.
+- MOS staging's app agent rejected the native update because it limits runtime
+  requests to eight services. Rejection occurred at the build boundary before
+  switching the installed runtime; the lab remains on 0.4.3. Checksums of the five
+  configured sources and existing Radarr/Sonarr quality profiles were unchanged.
+- After HP access was withdrawn, the remaining runs used only this computer's
+  Docker Desktop Linux engine, with separate fixture containers, volumes and
+  networks and no published application ports.
+- Blu-ray/movie/ZIP passed automatic request, source synchronization, download,
+  extraction, hardlink import, Jellyfin indexing and byte-range streaming.
+  Extractor restart and cleanup preserved both the library video and unchanged
+  seeding archive. Restart, credential-log checks and fixture cleanup passed.
+- Storage Saver/television/single-file RAR failed automatic Sonarr import, despite
+  successful download and extraction. Sonarr retained an archive-file output
+  path and reported an unsupported `.rar` extension instead of scanning the
+  extracted video in the containing folder. The same issue reproduced locally;
+  this remains an unresolved acceptance failure, not a passing archive test.
+  Both local runs cleaned up their own resources. No copyrighted video was used.
+- Native deployment is paused by user instruction; MOS was not modified. A
+  nine-service native deployment has not been qualified. HP's temporary catalog
+  source `src-81501dc7d48e` remains registered; its removal is deferred because
+  the lab is now reserved for another agent. No further HP access is authorized.
+
 ### MOS OIDC integration - 2026-12-15
 
 Local packages 0.4.2 and 0.4.3 add opt-in MOS owner sign-in and a pinned Jellyfin OIDC
