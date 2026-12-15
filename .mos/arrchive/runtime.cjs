@@ -4,7 +4,7 @@ const crypto=require('node:crypto');
 const dns=require('node:dns/promises');
 
 const configRoot=process.env.ARRCHIVE_CONFIG_DIR || '/app/config';
-const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878/movies',sonarr:'http://sonarr:8989/series',prowlarr:'http://prowlarr:9696/sources',qbittorrent:'http://qbittorrent:8080'};
+const endpoints={jellyfin:'http://jellyfin:8096',seerr:'http://seerr:5055',radarr:'http://radarr:7878/movies',sonarr:'http://sonarr:8989/series',prowlarr:'http://prowlarr:9696/sources',qbittorrent:'http://qbittorrent:8080',unpackerr:'http://unpackerr:5656'};
 const presets={saver:'Arrchive Storage Saver',balanced:'Arrchive Balanced',bluray:'Arrchive Blu-ray'};
 class SetupError extends Error{constructor(kind,message,statusCode=null){super(message);this.kind=kind;this.statusCode=statusCode;}}
 function read(name,fallback){try{return JSON.parse(fs.readFileSync(path.join(configRoot,name),'utf8'));}catch(error){if(error.code==='ENOENT')return fallback;throw error;}}
@@ -29,7 +29,7 @@ async function request(service,route,{method='GET',data,token,deviceId='arrchive
   const text=await response.text();try{return JSON.parse(text);}catch{return text;}
 }
 async function waitReady(){
-  const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
+  const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version',unpackerr:'/api/stats'};
   await Promise.all(Object.entries(probes).map(async([service,route])=>{
     for(let attempt=0;;attempt++){
       try{await request(service,route);return;}catch(error){if(attempt>=40)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}

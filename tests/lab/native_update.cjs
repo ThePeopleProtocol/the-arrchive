@@ -13,8 +13,8 @@ const services=createServices({stateDir}),apps=services.appPackages;
 const client=new ExternalSourceClient({stateDir,platformVersion:fs.readFileSync(path.join(mos,'VERSION'),'utf8').trim(),officialPackageIds:fs.readdirSync(path.join(mos,'apps'))});
 const packageId=process.env.ARRCHIVE_NATIVE_SINGLE_PACKAGE;
 assert.match(packageId||'',/^x-[a-f0-9]{8}-arrchive$/);
-function configFingerprint(instance){
-  return crypto.createHash('sha256').update(JSON.stringify(apps.configWithSecrets(instance.id).map(row=>[row.key,row.rawValue??row.value]).sort())).digest('hex');
+function configFingerprint(instance,keys=null){
+  return crypto.createHash('sha256').update(JSON.stringify(apps.configWithSecrets(instance.id).filter(row=>!keys||keys.has(row.key)).map(row=>[row.key,row.rawValue??row.value]).sort())).digest('hex');
 }
 apps.externalClient={
   async resolveRevision(source){assert.equal(source.repository,'https://github.com/ThePeopleProtocol/the-arrchive');return {...source,revision};},
@@ -31,6 +31,7 @@ apps.externalClient={
 };
 async function main(){
   const before=services.setup.store.getAppInstanceByPackageId(packageId);assert(before);
+  const keys=new Set(apps.configWithSecrets(before.id).map(row=>row.key));
   const fingerprint=configFingerprint(before),folders=services.setup.store.getAppInstanceFolders(before.id);
   const comparison=await apps.preparePackageUpdate(packageId);
   assert.notEqual(comparison.compatibility,'unsupported');assert.equal(comparison.updateStatus,'update-available');
@@ -38,7 +39,10 @@ async function main(){
   await apps.stagePackageUpdate(packageId,{confirmationToken:comparison.confirmationToken},{...services.appUrls.publicUrlOf(packageId),homepageService:services.homepageConfig,publicUrlFor:services.appUrls.publicUrls()},stage=>console.log('NATIVE_UPDATE_STAGE '+stage));
   const after=services.setup.store.getAppInstanceByPackageId(packageId);
   assert.equal(after.id,before.id);assert.equal(after.packageVersion,comparison.candidate.packageVersion);assert.equal(after.packageDigest,comparison.candidate.packageDigest);
-  assert.equal(configFingerprint(after),fingerprint,'Update changed existing configuration or machine secrets');
+  assert.equal(configFingerprint(after,keys),fingerprint,'Update changed existing configuration or machine secrets');
+  const fields=JSON.parse(fs.readFileSync(path.join(root,'.mos/arrchive/manifest.json'))).setup.fields;
+  for(const row of apps.configWithSecrets(after.id).filter(row=>!keys.has(row.key))){const field=fields.find(field=>field.id===row.key);assert(field?.generated,'Unexpected configuration added during update');assert(row.rawValue??row.value,'New machine key was not generated');}
+  for(const field of fields.filter(field=>field.generated))assert(apps.configWithSecrets(after.id).some(row=>row.key===field.id&&(row.rawValue??row.value)),'Required machine key missing after update');
   assert.deepEqual(services.setup.store.getAppInstanceFolders(after.id),folders,'Update moved or duplicated the media folder');
   console.log('NATIVE_UPDATE_AND_CONFIG_PRESERVATION_PASSED');
 }

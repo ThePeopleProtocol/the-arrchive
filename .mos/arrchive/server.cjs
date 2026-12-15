@@ -13,7 +13,7 @@ const sourceSetup=createSetup({request:runtime.request,authorized:async()=>{
   return session(sourceOwner.request)===sourceOwner.session&&user.Policy?.IsAdministrator===true&&!user.Policy?.IsDisabled;
 }});
 const sessions=new Map(),attempts=new Map();
-const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version'};
+const probes={jellyfin:'/System/Info/Public',seerr:'/api/v1/status',radarr:'/ping',sonarr:'/ping',prowlarr:'/ping',qbittorrent:'/api/v2/app/version',unpackerr:'/api/stats'};
 let work=Promise.resolve();
 function exclusive(fn){const next=work.then(fn);work=next.catch(()=>{});return next;}
 function send(response,status,data){response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify(data));}
@@ -47,7 +47,7 @@ async function revoke(signedIn){
 }
 async function runtimeHealth(){
   const states=await Promise.all(Object.entries(probes).map(async([name,route])=>{
-    try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
+    try{const response=await fetch(runtime.endpoints[name]+route,{headers:name==='qbittorrent'?{Authorization:'Bearer qbt_'+process.env.QBITTORRENT_KEY}:name==='unpackerr'?{'X-Api-Key':process.env.UNPACKERR_KEY}:{},signal:AbortSignal.timeout(2000)});return [name,response.ok];}catch{return [name,false];}
   }));
   const storage=fs.existsSync('/data');
   return {ready:storage && states.every(([,ready])=>ready),services:Object.fromEntries(states),storage};

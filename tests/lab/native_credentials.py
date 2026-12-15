@@ -16,7 +16,7 @@ assert len(password) >= 20 and len(packages) == (1 if single_package else 6)
 services = ['arrchive', 'jellyfin', 'seerr', 'radarr', 'sonarr', 'prowlarr', 'qbittorrent']
 if single_package:
     actual = subprocess.check_output(['docker', 'ps', '-a', '--filter', 'label=mos.package=' + single_package, '--format', '{{.Label "mos.service"}}'], text=True).splitlines()
-    assert set(services) <= set(actual) <= set(services + ['gateway'])
+    assert set(services) <= set(actual) <= set(services + ['gateway', 'unpackerr'])
     services = sorted(actual)
 containers = [(package, service) for package in packages for service in (services if single_package else [''])]
 logs, roots = [], {Path('/var/lib/mos/suite-manager'), Path('/var/lib/mos/app-packages')}
@@ -27,7 +27,7 @@ for package, service in containers:
     info = json.loads(subprocess.check_output(['docker', 'container', 'inspect', name]))[0]
     environment = dict(value.split('=', 1) for value in info['Config']['Env'])
     assert all(password not in value.encode() for value in environment.values()), 'Test password found in an app environment'
-    for key in ['MOS_API_KEY', 'API_KEY', 'MOS_RADARR_API_KEY', 'MOS_SONARR_API_KEY', 'MOS_QBT_KEY_MATERIAL', 'RADARR_KEY', 'SONARR_KEY', 'PROWLARR_KEY', 'SEERR_KEY', 'QBITTORRENT_KEY', 'MOS_OIDC_CLIENT_SECRET']:
+    for key in ['MOS_API_KEY', 'API_KEY', 'MOS_RADARR_API_KEY', 'MOS_SONARR_API_KEY', 'MOS_QBT_KEY_MATERIAL', 'RADARR_KEY', 'SONARR_KEY', 'PROWLARR_KEY', 'SEERR_KEY', 'QBITTORRENT_KEY', 'UNPACKERR_KEY', 'UN_WEBSERVER_API_KEYS_0_KEY', 'UN_SONARR_0_API_KEY', 'UN_RADARR_0_API_KEY', 'MOS_OIDC_CLIENT_SECRET']:
         if environment.get(key):
             keys.add(environment[key].encode())
     if single_package and service == 'arrchive':

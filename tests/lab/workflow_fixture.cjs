@@ -21,12 +21,16 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
   assert(/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address),'The fixture must bind a private address');
   const media=selectedMedia();
   const player=[...apps.values()].find(item=>item.role==='player'),downloader=apps.get('qbittorrent'),manager=apps.get(media.manager);
-  const name=media.name;
-  const file=path.join(root,name),inside='/cache/arrchive-generated-'+path.basename(root)+'.mp4';
+  const archive=process.env.ARRCHIVE_ARCHIVE||'';assert(['','zip','rar'].includes(archive));
+  if(archive)assert(apps.has('unpackerr'),'Archive qualification requires the real extractor');
+  const name=archive?media.name.replace(/\.mp4$/,'.'+archive):media.name;
+  const file=path.join(root,name),generated=path.join(root,media.name),inside='/cache/arrchive-generated-'+path.basename(root)+'.mp4';
   await onArtifact({kind:'player-cache',path:inside});
   // Generated test bars carry a real metadata title solely to exercise matching and import.
   await run('docker',['exec',player.container,'/usr/lib/jellyfin-ffmpeg/ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s=1920x1080:r=2','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t',media.type==='tv'?'1200':'600','-c:v','libx264','-preset','ultrafast','-b:v','1500k','-minrate','1500k','-maxrate','1500k','-bufsize','3000k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','96k','-movflags','+faststart',inside],{timeout:300000});
-  await run('docker',['cp',player.container+':'+inside,file]);
+  await run('docker',['cp',player.container+':'+inside,generated]);
+  const generatedDigest=crypto.createHash('sha256').update(fs.readFileSync(generated)).digest('hex');
+  if(archive)await run('python3',[path.join(__dirname,'archive_fixture.py'),generated,file,archive]);
   const bytes=fs.readFileSync(file),pieceLength=262144,pieces=[];
   for(let offset=0;offset<bytes.length;offset+=pieceLength)pieces.push(crypto.createHash('sha1').update(bytes.subarray(offset,offset+pieceLength)).digest());
   let torrent,hash,base;
@@ -94,7 +98,16 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
     const mediaFile=await request(media.manager,'/api/v3/'+media.fileCollection+'/'+imported[media.fileId]);
     const inode=async target=>(await run('docker',['exec',manager.container,'stat','-c','%d:%i:%h',target])).stdout.trim();
     const files=await request('qbittorrent','/api/v2/torrents/files?hash='+hash);assert.equal(files.length,1);
-    const downloadedPath=path.posix.join(completed.save_path,files[0].name);
+    const originalPath=path.posix.join(completed.save_path,files[0].name);
+    let downloadedPath=originalPath;
+    if(archive){
+      const found=(await run('docker',['exec',manager.container,'find',completed.save_path,'-type','f','-name',media.name])).stdout.trim().split('\n').filter(Boolean);
+      assert.equal(found.length,1,'Expected the generated extracted video');downloadedPath=found[0];
+      const checksum=async target=>(await run('docker',['exec',manager.container,'sha256sum',target])).stdout.split(/\s/)[0];
+      assert.equal(await checksum(originalPath),crypto.createHash('sha256').update(bytes).digest('hex'),'Seeding archive changed during extraction');
+      assert.equal(await checksum(mediaFile.path),generatedDigest,'Extracted/imported media differs from the generated original');
+      console.log('WORKFLOW_'+archive.toUpperCase()+'_AUTOMATIC_EXTRACTION_AND_ARCHIVE_PRESERVATION_PASSED');
+    }
     await onArtifact({kind:'library-file',path:mediaFile.path});
     await onArtifact({kind:'download-file',path:downloadedPath});
     assert(downloadedPath.startsWith('/data/downloads/torrents/'+media.category+'/'),'Unexpected managed download path: '+downloadedPath);
@@ -127,6 +140,18 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
     assert.equal(stream.status,206);assert.equal((await stream.arrayBuffer()).byteLength,65536);
     console.log('WORKFLOW_PLAYBACK_STREAM_VERIFIED');
     await verifyPlayback({itemId:item.Id});
-    return ['seerr-'+media.type+'-request',...(automatic?['prowlarr-source-sync','automatic-release-selection']:['explicit-fixture-torrent-add']),'qbittorrent-download','automatic-'+media.manager+'-import',importMode==='hardlink'?'hardlinked-library-file':'verified-copied-library-file','jellyfin-library-index','jellyfin-byte-range-stream'];
+    if(archive){
+      const extractor=apps.get('unpackerr');
+      await run('docker',['restart',extractor.container]);
+      await until('Unpackerr resumes and cleans imported extraction only',async()=>{
+        const present=await run('docker',['exec',manager.container,'test','-e',originalPath]);assert.equal(present.code,undefined);
+        const sourceGone=await run('docker',['exec',manager.container,'test','!','-e',downloadedPath]);assert.equal(sourceGone.code,undefined);
+        const digest=(await run('docker',['exec',manager.container,'sha256sum',mediaFile.path])).stdout.split(/\s/)[0];assert.equal(digest,generatedDigest);
+      },420000);
+      const after=(await request('qbittorrent','/api/v2/torrents/info?hashes='+hash))[0];assert(after&&after.progress===1);
+      assert.equal((await run('docker',['exec',manager.container,'sha256sum',originalPath])).stdout.split(/\s/)[0],crypto.createHash('sha256').update(bytes).digest('hex'));
+      console.log('UNPACKERR_RESTART_CLEANUP_PRESERVES_LIBRARY_AND_ORIGINAL_SEED');
+    }
+    return ['seerr-'+media.type+'-request',...(automatic?['prowlarr-source-sync','automatic-release-selection']:['explicit-fixture-torrent-add']),'qbittorrent-download',...(archive?[archive+'-automatic-extraction']:[]),'automatic-'+media.manager+'-import',importMode==='hardlink'?'hardlinked-library-file':'verified-copied-library-file','jellyfin-library-index','jellyfin-byte-range-stream',...(archive?['extractor-restart-resume','extraction-cleanup-keeps-library-and-seed']:[])];
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 };

@@ -49,6 +49,7 @@ async function main(){
       const container=prefix+'-'+id,args=['run','-d','--name',container,'--network',network,'--network-alias',id];
       containers.push(container);
       for(const [name,value]of Object.entries(service.env || {}))if(!value.includes('${oidc.'))args.push('-e',name+'='+render(value));
+      if(id==='unpackerr'&&process.env.ARRCHIVE_UNPACKERR_FAST==='1')for(const value of ['UN_INTERVAL=1s','UN_START_DELAY=1s','UN_SONARR_0_DELETE_DELAY=15s','UN_RADARR_0_DELETE_DELAY=15s'])args.push('-e',value);
       for(const specification of service.volumes || []){
         const [name,target]=specification.split(':');const volume=prefix+'-'+name;volumes.add(volume);args.push('-v',volume+':'+target);
       }

@@ -10,7 +10,7 @@ const execute=promisify(execFile);
 
 if(process.platform!=='linux'||process.getuid()!==0)throw Error('Use the disposable Linux lab as root.');
 const singlePackage=process.env.ARRCHIVE_NATIVE_SINGLE_PACKAGE;
-const identities=singlePackage?Object.fromEntries(['radarr','sonarr','qbittorrent','jellyfin','prowlarr','seerr'].map(id=>[id,singlePackage])):JSON.parse(process.env.ARRCHIVE_NATIVE_PACKAGES||'null');
+const identities=singlePackage?Object.fromEntries(['radarr','sonarr','qbittorrent','jellyfin','prowlarr','seerr',...(process.env.ARRCHIVE_ARCHIVE?['unpackerr']:[])].map(id=>[id,singlePackage])):JSON.parse(process.env.ARRCHIVE_NATIVE_PACKAGES||'null');
 assert(identities&&process.env.MOS_SOURCE_ROOT,'Provide the installed package identities and MOS_SOURCE_ROOT.');
 const {digestAppPackage}=require(path.join(process.env.MOS_SOURCE_ROOT,'suite-manager/backend/src/apps/package-contracts.cjs'));
 const root=fs.mkdtempSync('/tmp/arrchive-native-workflow-');
@@ -86,7 +86,7 @@ async function cleanup(){
 async function main(){
   let failure;
   try{
-    for(const [id,role]of Object.entries({radarr:'radarr',sonarr:'sonarr',qbittorrent:'downloader',jellyfin:'player',prowlarr:'indexers',seerr:'discovery'})){
+    for(const [id,role]of Object.entries({radarr:'radarr',sonarr:'sonarr',qbittorrent:'downloader',jellyfin:'player',prowlarr:'indexers',seerr:'discovery',...(singlePackage&&process.env.ARRCHIVE_ARCHIVE?{unpackerr:'extractor'}:{})})){
       const packageId=identities[id];assert.match(packageId,/^(?:jellyfin|x-[a-f0-9]{8}-[a-z0-9-]+)$/);
       const container='mos-app-'+packageId+(singlePackage?'-'+id:'');
       const inspected=JSON.parse((await run('docker',['container','inspect',container])).stdout)[0];
@@ -95,7 +95,7 @@ async function main(){
       const snapshot=candidates.find(dir=>digestAppPackage(dir)===inspected.Config.Labels['mos.package-digest']);assert(snapshot,'No matching native snapshot for '+id);
       const manifest=JSON.parse(fs.readFileSync(path.join(snapshot,'manifest.json')));
       const env=Object.fromEntries(inspected.Config.Env.map(value=>{const split=value.indexOf('=');return[value.slice(0,split),value.slice(split+1)];}));
-      const key=id==='jellyfin'?(singlePackage?JSON.parse((await run('docker',['exec','mos-app-'+packageId+'-arrchive','cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token:(await run('docker',['exec',container,'cat','/config/mos-api-key'])).stdout.trim()):id==='seerr'?env.API_KEY:env.MOS_API_KEY;
+      const key=id==='jellyfin'?(singlePackage?JSON.parse((await run('docker',['exec','mos-app-'+packageId+'-arrchive','cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token:(await run('docker',['exec',container,'cat','/config/mos-api-key'])).stdout.trim()):id==='seerr'?env.API_KEY:id==='unpackerr'?env.UN_WEBSERVER_API_KEYS_0_KEY:env.MOS_API_KEY;
       assert(key,'Missing machine key for '+id);
       if(key)redactions.push(key);
       const service=singlePackage?manifest.resources.services[id]:Object.values(manifest.resources.services)[0];

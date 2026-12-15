@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.4.3",
-    "appVersion":  "0.4.2",
+    "version":  "0.5.0",
+    "appVersion":  "0.5.0",
     "oidc": {"redirectPaths":["/auth/mos/callback","/OidcLogin/Callback"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
@@ -103,6 +103,19 @@
                                                        "bytes":  21,
                                                        "encoding":  "base64url"
                                                    }
+                                 },
+                                 {
+                                     "id": "unpackerrKey",
+                                     "type": "password",
+                                     "label": "Internal extraction monitoring key",
+                                     "required": true,
+                                     "secret": true,
+                                     "redactedLabel": "Generated integration key",
+                                     "generated": {
+                                         "kind": "random",
+                                         "bytes": 48,
+                                         "encoding": "hex"
+                                     }
                                  }
                              ]
               },
@@ -135,7 +148,8 @@
                                                                     "SONARR_KEY":  "${secret.sonarrKey}",
                                                                     "PROWLARR_KEY":  "${secret.prowlarrKey}",
                                                                     "SEERR_KEY":  "${secret.seerrKey}",
-                                                                    "QBITTORRENT_KEY":  "${secret.qbittorrentKey}"
+                                                                    "QBITTORRENT_KEY":  "${secret.qbittorrentKey}",
+                                                                    "UNPACKERR_KEY": "${secret.unpackerrKey}"
                                                                 },
                                                         "volumes":  [
                                                                         "arrchive-config:/app/config"
@@ -228,7 +242,33 @@
                                                            "volumes":  [
                                                                            "qbittorrent-config:/config"
                                                                        ]
-                                                       }
+                                                       },
+                                       "unpackerr": {
+                                           "dockerfile": "Dockerfile.unpackerr",
+                                           "internalPort": 5656,
+                                           "env": {
+                                               "TZ": "Etc/UTC",
+                                               "UN_WEBSERVER_UI_PASSWORD": "internal:${secret.unpackerrKey}",
+                                               "UN_WEBSERVER_API_KEYS_0_NAME": "project-monitor",
+                                               "UN_WEBSERVER_API_KEYS_0_KEY": "${secret.unpackerrKey}",
+                                               "UN_WEBSERVER_API_KEYS_0_ROLES_0": "monitor",
+                                               "UN_SONARR_0_URL": "http://sonarr:8989/series",
+                                               "UN_SONARR_0_API_KEY": "${secret.sonarrKey}",
+                                               "UN_SONARR_0_PATHS_0": "/data/downloads/torrents/tv",
+                                               "UN_SONARR_0_PROTOCOLS": "torrent,TorrentDownloadProtocol",
+                                               "UN_SONARR_0_DELETE_DELAY": "5m",
+                                               "UN_SONARR_0_DELETE_ORIG": "false",
+                                               "UN_RADARR_0_URL": "http://radarr:7878/movies",
+                                               "UN_RADARR_0_API_KEY": "${secret.radarrKey}",
+                                               "UN_RADARR_0_PATHS_0": "/data/downloads/torrents/movies",
+                                               "UN_RADARR_0_PROTOCOLS": "torrent,TorrentDownloadProtocol",
+                                               "UN_RADARR_0_DELETE_DELAY": "5m",
+                                               "UN_RADARR_0_DELETE_ORIG": "false"
+                                           },
+                                           "volumes": [
+                                               "unpackerr-config:/config"
+                                           ]
+                                       }
                                    }
                   },
     "storage":  {
@@ -261,6 +301,11 @@
                                                                      "service":  "arrchive",
                                                                      "path":  "/data",
                                                                      "access":  "read"
+                                                                 },
+                                                                 {
+                                                                     "service": "unpackerr",
+                                                                     "path": "/data",
+                                                                     "access": "write"
                                                                  }
                                                              ]
                                     }
@@ -379,6 +424,9 @@
                          "brand/licenses/radarr.txt",
                          "brand/licenses/sonarr.txt",
                          "brand/licenses/prowlarr.txt",
-                         "brand/licenses/qbittorrent.txt"
+                         "brand/licenses/qbittorrent.txt",
+                         "unpackerr-entrypoint.sh",
+                         "unpackerr.conf",
+                         "brand/licenses/unpackerr.txt"
                      ]
 }
