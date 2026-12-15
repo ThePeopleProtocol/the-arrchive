@@ -148,6 +148,11 @@ async function main(){
       }
     }
     console.log('AUTH_AND_THREE_PRESETS_PASSED');
+    for(const manager of ['radarr','sonarr']){
+      const client=(await request(manager,'/api/v3/downloadclient')).find(row=>row.name==='Arrchive qBittorrent');
+      assert.equal(client.fields.find(field=>field.name==='contentLayout').value,2,'Managed downloads must have an importable subfolder');
+    }
+    console.log('SINGLE_FILE_ARCHIVE_SUBFOLDER_LAYOUT_PASSED');
     await run('docker',['exec',apps.get('qbittorrent').container,'/bin/sh','-c','test "$(id -u):$(id -g)" = "61000:61000" && printf fixture > /data/downloads/torrents/movies/visibility.txt && ln /data/downloads/torrents/movies/visibility.txt /data/media/movies/visibility.txt']);
     const first=(await run('docker',['exec',apps.get('radarr').container,'stat','-c','%d:%i','/data/downloads/torrents/movies/visibility.txt'])).stdout;
     const second=(await run('docker',['exec',apps.get('jellyfin').container,'stat','-c','%d:%i','/data/media/movies/visibility.txt'])).stdout;assert.equal(first,second);
