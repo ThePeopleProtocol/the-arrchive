@@ -4,19 +4,27 @@
 
 ### MOS OIDC integration ? 2026-12-15
 
-Local package 0.4.2 adds opt-in MOS owner sign-in and a pinned Jellyfin OIDC
+Local packages 0.4.2?0.4.3 add opt-in MOS owner sign-in and a pinned Jellyfin OIDC
 plugin with explicit issuer/subject links to the existing owner. Household
 password sign-in remains available. No GitHub push or maintainer message was made.
 
-- Catalog/package checks and all 21 local tests passed.
+- Catalog/package checks and all 22 local tests passed.
 - The isolated eight-service package passed the generated-media request, source
   sync, download, hardlink import and Jellyfin byte-range playback workflow.
 - The same run passed account provisioning/repeat, shared-session and downloader
   spoof rejection, quality presets, source setup idempotence, independent logout,
   Quick Connect, password rotation, partial-reset recovery, disabled-user rejection,
   restart persistence, credential-log checks and complete fixture cleanup.
-- Native OIDC browser qualification of this plugin is still in progress. This
-  isolated result does not establish that real MOS-to-Jellyfin OIDC login works.
+- Native update 0.4.1 to 0.4.2 preserved instance identity, configuration, machine
+  secrets and the selected media folder. Native browser checks passed MOS owner
+  sign-in to the project, four admin interfaces and the existing Jellyfin owner.
+- Jellyfin password login still worked after OIDC login. Official Quick Connect
+  paired a TV as that same owner. Opting out disabled the Jellyfin provider while
+  preserving password login; opting back in restored project owner sign-in.
+- The native credential scan checked eight services and 937 state files: no test
+  password in plaintext state and no machine key in service logs.
+- A string/numeric enum mismatch found during native testing was corrected in
+  0.4.3 with an idempotence regression test. Final deployment remains in progress.
 - MOS staging has known provider logout/revocation gaps. Seerr retains its
   independent session; no preview OIDC release or cookie workaround is shipped.
 

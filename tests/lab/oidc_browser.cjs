@@ -86,6 +86,11 @@ async function ssoLogin(context){
     await expect.poll(async()=>{try{return (await (await owner.request.get(watch+'/OidcLogin/Configuration',{headers:jfHeaders})).json()).configuration.clientId!=='';}catch{return null;}},{timeout:60000}).toBe(false);
     console.log('OIDC_OPT_OUT_PRESERVES_PASSWORD_ACCESS_AND_DISABLES_JELLYFIN_PROVIDER');
     await choose(control,true);await mosLogin(owner);const final=await ssoLogin(owner);await final.page.close();
+    const reset=await control.request.post(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/account/reset',{headers:{Origin:homeOrigin},data:{ownerPassword:process.env.LAB_OWNER_PASSWORD,password},timeout:240000});assert.equal(reset.status(),200);
+    assert.equal((await owner.request.get(origin+'/api/status')).status(),401);
+    assert.equal((await owner.request.get(watch+'/Users/Me',{headers:jfHeaders})).status(),401);
+    console.log('NATIVE_PASSWORD_RESET_REVOKES_EXISTING_PROJECT_OIDC_AND_JELLYFIN_SSO_SESSIONS');
+    const renewed=await ssoLogin(owner);await renewed.page.close();
     await owner.request.post(watch+'/Sessions/Logout',{headers:jfHeaders});
     await owner.request.post(origin+'/api/logout',{headers:{Origin:origin},data:{}});
     await owner.request.post(homeOrigin+'/suite-manager/api/auth/logout',{headers:{Origin:homeOrigin},data:{}});
