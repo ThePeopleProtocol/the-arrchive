@@ -2,9 +2,9 @@
 
 ## Current single-package prototype
 
-### MOS OIDC integration ? 2026-12-15
+### MOS OIDC integration - 2026-12-15
 
-Local packages 0.4.2?0.4.3 add opt-in MOS owner sign-in and a pinned Jellyfin OIDC
+Local packages 0.4.2 and 0.4.3 add opt-in MOS owner sign-in and a pinned Jellyfin OIDC
 plugin with explicit issuer/subject links to the existing owner. Household
 password sign-in remains available. No GitHub push or maintainer message was made.
 
@@ -24,7 +24,26 @@ password sign-in remains available. No GitHub push or maintainer message was mad
 - The native credential scan checked eight services and 937 state files: no test
   password in plaintext state and no machine key in service logs.
 - A string/numeric enum mismatch found during native testing was corrected in
-  0.4.3 with an idempotence regression test. Final deployment remains in progress.
+  0.4.3 with an idempotence regression test. Native update to 0.4.3 preserved
+  the same configuration, machine secrets, instance and media placement. The
+  complete OIDC browser run passed again, including password-reset rejection of
+  both an existing project OIDC session and the native Jellyfin SSO token.
+- The final native credential scan checked 939 state files and all eight service
+  logs, with no plaintext test password or machine key in logs. The temporary
+  development catalog source was removed after testing.
+- Five core-app installation records matched the earlier lab baseline. The
+  separate Hermes app had a changed instance/version, so whole-server equality
+  was not established. No Hermes change is part of this work.
+- The MOS Linux unit suite passed all 1,797 tests as a non-root user. The lab
+  snapshot still fails the release-metadata gate: VERSION says 0.25.0 while stable
+  release metadata says 0.24.0 and there is no 0.25.0 changelog section. These
+  functional results are not release qualification.
+- Final native shared-session browser regression passed viewer restrictions, TV
+  pairing, viewer password revocation, source-setup permissions, manager deep
+  links, downloader spoof rejection, live reconnects, cross-origin protection,
+  role revocation, local logout and authentication-service outage/restart.
+  Desktop/mobile screenshots showed no horizontal overflow or missing logos.
+  Three further credential scans were clean; disposable accounts were removed.
 - MOS staging has known provider logout/revocation gaps. Seerr retains its
   independent session; no preview OIDC release or cookie workaround is shipped.
 

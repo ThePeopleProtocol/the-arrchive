@@ -15,7 +15,7 @@ function remote(action,payload){
   });
 }
 async function signIn(context,who,start=origin+'/'){
-  const page=await context.newPage();await page.goto(start);
+  const page=await context.newPage();const ready=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await page.goto(start);const options=await (await ready).json();if(options.mos)await expect(page.locator('#mos-sign-in')).toBeVisible();
   if(!await page.locator('#login').isVisible())await page.locator('#password-sign-in summary').click();
   await page.getByLabel('Email',{exact:true}).fill(who.username);await page.getByLabel('Password',{exact:true}).fill(who.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#content')).toBeVisible();return page;
 }
@@ -50,12 +50,12 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await remote('reset-viewer',{root:identities.root,password:nextPassword});
     await expect.poll(async()=>(await viewer.request.get(origin+'/api/status')).status(),{timeout:12000}).toBe(401);
     const rejected=await viewer.request.post(origin+'/api/login',{headers:{Origin:origin},data:identities.viewer});assert.notEqual(rejected.status(),200);
-    identities.viewer.oldPassword=identities.viewer.password;identities.viewer.password=nextPassword;await viewerPage.reload();await viewerPage.getByLabel('Email',{exact:true}).fill(identities.viewer.username);await viewerPage.getByLabel('Password',{exact:true}).fill(nextPassword);await viewerPage.getByRole('button',{name:'Sign in',exact:true}).click();await expect(viewerPage.locator('#content')).toBeVisible();
+    identities.viewer.oldPassword=identities.viewer.password;identities.viewer.password=nextPassword;await signIn(viewer,identities.viewer);await viewerPage.close();
     console.log('TV_PAIRING_VIEWER_IDENTITY_AND_PASSWORD_REVOCATION_PASSED');
     await viewer.close();console.log('VIEWER_ADMINISTRATIVE_ACCESS_REJECTED');
     const admin=await browser.newContext(),errors=[],live={},connections={};admin.setDefaultTimeout(20000);
     const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];connections[prefix]=(connections[prefix]||0)+1;socket.on('framereceived',()=>{live[prefix]=true;});});};
-    const first=await admin.newPage();register(first);await first.goto(origin+'/sources/settings/indexers');
+    const first=await admin.newPage();register(first);const signInReady=first.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await first.goto(origin+'/sources/settings/indexers');const signInOptions=await (await signInReady).json();if(signInOptions.mos)await expect(first.locator('#mos-sign-in')).toBeVisible();
     if(!await first.locator('#login').isVisible())await first.locator('#password-sign-in summary').click();
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');

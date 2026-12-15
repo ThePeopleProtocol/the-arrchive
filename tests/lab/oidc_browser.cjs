@@ -16,7 +16,7 @@ async function mosLogin(context){
   const response=await context.request.post(homeOrigin+'/suite-manager/api/auth/login',{headers:{Origin:homeOrigin},data:{email:process.env.LAB_OWNER_EMAIL,password:process.env.LAB_OWNER_PASSWORD}});assert.equal(response.status(),200,'MOS owner login');
 }
 async function passwordLogin(page){
-  await page.goto(origin+'/');
+  const ready=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await page.goto(origin+'/');const options=await (await ready).json();if(options.mos)await expect(page.locator('#mos-sign-in')).toBeVisible();
   if(!await page.locator('#login').isVisible())await page.locator('#password-sign-in summary').click();
   await page.getByLabel('Email',{exact:true}).fill(process.env.LAB_OWNER_EMAIL);
   await page.getByLabel('Password',{exact:true}).fill(password);

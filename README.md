@@ -26,13 +26,13 @@ Sign in to the project once to open Prowlarr, Radarr, Sonarr and qBittorrent. Th
 
 ## Trying a prepared lab installation
 
-1. Use the app password chosen during installation. If it is unknown, open the app's menu in MOS and choose **Settings → Set a new password**. The MOS owner password authorizes the change.
-2. Open **Watch** and **Discover & request**, using the app email shown in MOS and your app password. A fresh installation starts with an empty library.
+1. Choose **Sign in with My Own Suite** when enabled in MOS. Password access remains under **Use project password**. To choose a new app password, use the app settings in MOS; the MOS owner password authorizes the change.
+2. **Watch** continues to Jellyfin through OIDC for the MOS owner. **Discover & request** still uses the app email shown in MOS and your app password. A fresh installation starts with an empty library.
 3. Keep **Balanced (1080p)** or choose another request-quality preset on the front page.
 4. Open **Manage sources in Prowlarr** to add your own source; the project session opens it directly. No provider or credentials are selected for you.
 5. Request a movie or choose a season in Seerr, then watch it in Jellyfin once it is available. Advanced manager settings remain optional.
 
-An unpublished lab snapshot is installed already; adding the public development source does not install these unpublished fixes. The lab now uses a physical USB NTFS drive for media and its configuration backups. An existing core-catalog Jellyfin installation is separate from the project's included player and has been preserved.
+An unpublished lab snapshot is installed already; adding the public development source does not install these unpublished fixes. The lab now uses a physical USB NTFS drive for media and its configuration backups. The project's included player remains separate from other MOS apps.
 
 ## Development and testing
 
