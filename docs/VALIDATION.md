@@ -2,6 +2,24 @@
 
 ## Current single-package prototype
 
+### MOS OIDC integration ? 2026-12-15
+
+Local package 0.4.2 adds opt-in MOS owner sign-in and a pinned Jellyfin OIDC
+plugin with explicit issuer/subject links to the existing owner. Household
+password sign-in remains available. No GitHub push or maintainer message was made.
+
+- Catalog/package checks and all 21 local tests passed.
+- The isolated eight-service package passed the generated-media request, source
+  sync, download, hardlink import and Jellyfin byte-range playback workflow.
+- The same run passed account provisioning/repeat, shared-session and downloader
+  spoof rejection, quality presets, source setup idempotence, independent logout,
+  Quick Connect, password rotation, partial-reset recovery, disabled-user rejection,
+  restart persistence, credential-log checks and complete fixture cleanup.
+- Native OIDC browser qualification of this plugin is still in progress. This
+  isolated result does not establish that real MOS-to-Jellyfin OIDC login works.
+- MOS staging has known provider logout/revocation gaps. Seerr retains its
+  independent session; no preview OIDC release or cookie workaround is shipped.
+
 ### Public source presets - 2026-12-12
 
 Package 0.3.4 introduced two explicit, administrator-only public-source presets

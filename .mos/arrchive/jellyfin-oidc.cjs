@@ -4,10 +4,11 @@ const id=value=>String(value).replaceAll('-','').toLowerCase();
 async function configure({request,owner,watchUrl,env=process.env,readState=()=>({}),saveState=()=>{}}){
   const response=await request('jellyfin',configRoute),current=response.configuration;
   const known=readState()||{};
+  const localLoginAllowed=typeof current.localLoginPolicy==='string'?'Allowed':0;
   const enabled=['MOS_OIDC_ISSUER','MOS_OIDC_CLIENT_ID','MOS_OIDC_CLIENT_SECRET','MOS_OIDC_SUBJECT'].every(name=>Boolean(env[name]));
   if(!enabled){
     if(current.clientId||current.showSignInButton){
-      await request('jellyfin',configRoute,{method:'POST',data:{configuration:{...current,clientId:'',showSignInButton:false,localLoginPolicy:0}}});
+      await request('jellyfin',configRoute,{method:'POST',data:{configuration:{...current,clientId:'',showSignInButton:false,localLoginPolicy:localLoginAllowed}}});
       saveState({...known,enabled:false});
     }
     return;
@@ -18,7 +19,7 @@ async function configure({request,owner,watchUrl,env=process.env,readState=()=>(
   const previous=links.find(row=>id(row.userId)===id(user.Id)&&row!==matching);
   const addressMoved=previous&&known.issuer===previous.issuer&&known.subject===previous.subject&&known.subject===env.MOS_OIDC_SUBJECT&&id(known.userId)===id(user.Id);
   if(previous&&!addressMoved)throw Error('Conflicting Jellyfin identity link');
-  const desired={...current,publicJellyfinUrl:watchUrl.replace(/\/$/,''),issuerUrl:env.MOS_OIDC_ISSUER,clientId:env.MOS_OIDC_CLIENT_ID,scopes:'openid profile email groups',justInTimeProvisioning:false,requiredGroup:'mos-owner',adminGroup:'',requiredAmr:'',showSignInButton:false,localLoginPolicy:0};
+  const desired={...current,publicJellyfinUrl:watchUrl.replace(/\/$/,''),issuerUrl:env.MOS_OIDC_ISSUER,clientId:env.MOS_OIDC_CLIENT_ID,scopes:'openid profile email groups',justInTimeProvisioning:false,requiredGroup:'mos-owner',adminGroup:'',requiredAmr:'',showSignInButton:false,localLoginPolicy:localLoginAllowed};
   const secretHash=crypto.createHash('sha256').update(env.MOS_OIDC_CLIENT_SECRET).digest('hex');
   if(JSON.stringify(desired)!==JSON.stringify(current)||!response.clientSecretSet||known.secretHash!==secretHash){
     await request('jellyfin',configRoute,{method:'POST',data:{configuration:desired,clientSecret:env.MOS_OIDC_CLIENT_SECRET}});

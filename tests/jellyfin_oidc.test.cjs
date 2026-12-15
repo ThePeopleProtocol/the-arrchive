@@ -52,3 +52,6 @@ test('a concurrent matching link is accepted, but a conflicting one is never ado
     if(conflict)await assert.rejects(configure(f.options));else await assert.doesNotReject(configure(f.options));assert.equal(f.links().length,1);
   }
 });
+test('string enum responses remain idempotent and preserve local password access',async()=>{
+ const f=fixture();f.state().configuration.localLoginPolicy='Allowed';await configure(f.options);assert.equal(f.state().configuration.localLoginPolicy,'Allowed');const before=f.writes.length;await configure(f.options);assert.equal(f.writes.length,before);await configure({...f.options,env:{}});assert.equal(f.state().configuration.localLoginPolicy,'Allowed');
+});

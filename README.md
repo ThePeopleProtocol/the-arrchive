@@ -22,7 +22,7 @@ The maintainer recommended this architecture in [the earlier review](https://git
 
 There are no bundled sources, memberships or media. Configuration backups do not include media files on the selected drive.
 
-Sign in to the project once to open Prowlarr, Radarr, Sonarr and qBittorrent. They share that session at `/sources/`, `/movies/`, `/series/` and `/downloads/`; bookmarked standalone addresses redirect there. Their original interfaces remain intact. Jellyfin and Seerr retain their separate sign-in.
+Sign in to the project once to open Prowlarr, Radarr, Sonarr and qBittorrent. They share that session at `/sources/`, `/movies/`, `/series/` and `/downloads/`; bookmarked standalone addresses redirect there. Their original interfaces remain intact. The experimental OIDC build can use MOS owner sign-in for the project and Jellyfin after explicit opt-in in MOS. Password access remains available. Seerr retains its separate sign-in.
 
 ## Trying a prepared lab installation
 
@@ -47,7 +47,7 @@ The library layout and media-server API endpoint are explicit and separate from 
 The original requested scope is retained in [the project brief](docs/PROJECT-BRIEF.md); this architecture supersedes its earlier independent-app packaging assumption.
 
 The project session also opens qBittorrent alongside Prowlarr, Radarr and Sonarr.
-Jellyfin and Seerr retain separate sessions; Seerr currently keeps an existing
+Jellyfin has its own player session even when opened through OIDC; Seerr currently keeps an existing
 session after a password change in MOS. The [package reference](.mos/arrchive/README.md#authentication-lifecycle-and-remaining-integrations)
 explains the tested lifecycle, supported integration boundaries and source-setup
 curation decision. Watch and Discover tiles identify their upstream services
