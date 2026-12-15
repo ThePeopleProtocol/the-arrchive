@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "engines": {"node": ">=22"},
   "scripts": {
+    "preview": "node scripts/preview.cjs",
     "check": "node scripts/validate-catalog.cjs && node --test tests/*.test.cjs"
   }
 }

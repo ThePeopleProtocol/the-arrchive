@@ -69,30 +69,68 @@ setInterval(()=>void updateStatus(),15000);
 window.addEventListener('focus',()=>void updateStatus());
 document.addEventListener('visibilitychange',()=>void updateStatus());
 
+let sourceRefresh=null,sourcePoll=null,lastSourceJob;
 async function refreshSources(){
+  if(sourceRefresh)return sourceRefresh;
+  sourceRefresh=renderSources().finally(()=>{sourceRefresh=null;});
+  return sourceRefresh;
+}
+async function renderSources(){
   const state=await api('source-setup'),container=document.querySelector('#source-presets');
+  clearTimeout(sourcePoll);
   if(!container.children.length){
     for(const [preset,title,description]of [
       ['selected','Add selected public sources','Selected for clearer provenance and fewer identified concerns. These sources may still log activity or contain harmful or copyrighted material. Nothing is guaranteed. Mostly TV and anime; general movie coverage is limited.'],
       ['additional','Add additional public sources','Broader coverage, with historical privacy concerns, less certain moderation or other reputation concerns. Review the sources below before adding.']
     ]){
-      const section=document.createElement('section'),heading=document.createElement('h3'),info=document.createElement('p'),list=document.createElement('ul'),button=document.createElement('button');
-      heading.textContent=title;info.textContent=description;
+      const section=document.createElement('details'),heading=document.createElement('summary'),label=document.createElement('span'),subtitle=document.createElement('small'),badge=document.createElement('span'),info=document.createElement('p'),list=document.createElement('ul'),button=document.createElement('button');
+      section.className='source-group';section.dataset.preset=preset;
+      label.className='source-group-label';label.append(preset==='selected'?'Selected public sources':'Additional public sources');
+      subtitle.textContent=state.sources.filter(item=>item.preset===preset).length+' trackers · '+(preset==='selected'?'Clearer provenance, fewer identified concerns':'More coverage, additional concerns');
+      label.append(subtitle);badge.className='source-badge';badge.dataset.groupStatus=preset;badge.textContent='Not checked';heading.append(label,badge);
+      info.textContent=description;info.className='source-description';list.className='source-list';
       for(const source of state.sources.filter(item=>item.preset===preset)){
-        const item=document.createElement('li');item.textContent=source.name+': '+source.note;list.append(item);
+        const item=document.createElement('li'),identity=document.createElement('span'),name=document.createElement('strong'),status=document.createElement('span'),address=document.createElement('small'),note=document.createElement('small'),reason=document.createElement('small');
+        item.dataset.source=source.id;name.textContent=source.name;status.className='source-badge';status.dataset.status='waiting';status.textContent='Not checked';
+        address.textContent=new URL(source.url).hostname;address.className='source-address';note.textContent=source.note;reason.className='source-reason';reason.hidden=true;
+        identity.className='source-identity';identity.append(name,address);item.append(identity,status,note,reason);list.append(item);
       }
       button.textContent=title;button.dataset.sourcePreset=preset;
       button.addEventListener('click',async()=>{
         for(const control of container.querySelectorAll('button'))control.disabled=true;
-        try{await api('source-setup','POST',{preset});await refreshSources();}
+        try{await api('source-setup','POST',{preset});await sourceRefresh;await refreshSources();}
         catch(error){notice(error.message);for(const control of container.querySelectorAll('button'))control.disabled=false;}
       });
-      section.append(heading,info,list,button);container.append(section);
+      const policy=document.createElement('small');policy.className='source-address-policy';policy.textContent='Tests one reviewed address per tracker. Alternate URLs and mirrors are not tried automatically. Existing sources are kept.';
+      const outcome=document.createElement('p');outcome.className='source-outcome';outcome.hidden=true;outcome.setAttribute('aria-live','polite');
+      badge.setAttribute('role','status');
+      section.append(heading,info,list,outcome,policy,button);container.append(section);
     }
   }
   for(const button of container.querySelectorAll('button'))button.disabled=Boolean(state.job?.running);
-  document.querySelector('#source-job').textContent=state.job?
-    (state.job.running?'Checking sources. You can leave this page open. ':'Finished. ')+state.job.results.map(item=>item.name+': '+item.status).join('; ')+'. Application sync: '+state.job.sync+'.':'';
+  const job=state.job,encoded=JSON.stringify(job);
+  if(encoded!==lastSourceJob){
+    lastSourceJob=encoded;
+    if(job){
+      const outcome=container.querySelector('[data-preset="'+job.preset+'"] .source-outcome');
+      const completed=job.results.filter(item=>!['waiting','testing'].includes(item.status)).length;
+      const added=job.results.filter(item=>item.status==='added').length,existing=job.results.filter(item=>item.status==='already configured').length;
+      const unavailable=completed-added-existing;
+      outcome.hidden=job.sync==='waiting';
+      outcome.textContent=job.sync.startsWith('requested')?'Sync requested for Radarr and Sonarr. Completion is not verified here.':job.sync==='requesting'?'Requesting movie and series sync…':'Application sync: '+job.sync+'.';
+      for(const result of job.results){
+        const row=Array.from(container.querySelectorAll('[data-source]')).find(item=>item.dataset.source===result.id);if(!row)continue;
+        const badge=row.querySelector('.source-badge'),reason=row.querySelector('.source-reason');
+        const kind=result.status==='added'?'added':result.status==='already configured'?'existing':['waiting','testing'].includes(result.status)?result.status:'unavailable';
+        badge.dataset.status=kind;badge.textContent={added:'Added',existing:'Already configured',waiting:'Waiting',testing:'Testing',unavailable:'Not added'}[kind];
+        reason.hidden=kind!=='unavailable';reason.textContent=result.status==='definition unavailable'?'This tracker is missing from Prowlarr\u2019s current definitions.':result.status==='not added'?'Checks stopped before this tracker could be added.':'Connection or validation failed. Open Prowlarr for details; the source was not added.';
+      }
+      const badge=container.querySelector('[data-group-status="'+job.preset+'"]');
+      if(badge){badge.textContent=job.running?completed+'/'+job.results.length+' checked':(added+existing)+' configured · '+unavailable+' not added';badge.dataset.status=job.running?'testing':unavailable?'unavailable':'added';}
+      if(!job.running)setTimeout(()=>void updateStatus(),0);
+    }
+  }
+  if(job?.running)sourcePoll=setTimeout(()=>void refreshSources().catch(error=>notice(error.message)),1000);
 }
 
 void api('sign-in').then(options=>{

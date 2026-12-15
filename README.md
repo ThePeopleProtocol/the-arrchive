@@ -36,6 +36,8 @@ An unpublished lab snapshot is installed already; adding the public development 
 
 ## Development and testing
 
+Run `npm run preview` for the local UI mockup at `http://127.0.0.1:4173/`. It serves the package's current web files with simulated source-check outcomes. It does not start the media services, authenticate against MOS, contact trackers or change the lab. Choose a demo outcome, expand a source group, then click Add to see progress and results. Refresh to see web-file edits.
+
 Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to a MOS checkout and run `npm run check`. Its target defaults to `MOS_PLATFORM_VERSION=0.25.0`. This checks package rules against the agreed target version; it does not implement or qualify the storage amendment.
 
 `tests/lab/single_package.cjs` builds the eight service images with MOS-like restrictive source-file permissions and exercises them on a disposable Linux Docker host with one temporary shared folder. It is an isolated package integration test, not a second installer or a production storage workaround. Native checks separately verify actual installed mounts, request/download/import/playback, lifecycle and shared-session access control. Current upstream-storage results concern physical NTFS; earlier exFAT results used the preceding implementation. See [the lab instructions](tests/lab/README.md) and [validation record](docs/VALIDATION.md).

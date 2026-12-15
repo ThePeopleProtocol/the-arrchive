@@ -1,0 +1,42 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium,expect}=require(path.join(process.env.MOS_SOURCE_ROOT,'node_modules/@playwright/test'));
+const origin=process.env.PREVIEW_URL||'http://127.0.0.1:4173';
+assert(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'This test is for the local mock preview only.');
+(async()=>{
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[],outbound=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('request',request=>{if(new URL(request.url()).origin!==origin)outbound.push(request.url());});
+    await page.goto(origin+'/?scenario=mixed');await expect(page.locator('#content')).toBeVisible();
+    await expect(page.locator('.source-group')).toHaveCount(2);
+    assert.equal(await page.locator('.source-group[open]').count(),0);
+    const tile=page.locator('#watch'),before=await tile.boundingBox();await tile.hover();
+    assert.deepEqual(await tile.boundingBox(),before);assert.equal(await tile.evaluate(node=>getComputedStyle(node).transform),'none');
+    await page.screenshot({path:'.lab/source-preview-collapsed.png',fullPage:true});
+    await page.locator('[data-preset=selected]>summary').click();
+    await page.getByRole('button',{name:'Add selected public sources',exact:true}).click();
+    const group=page.locator('[data-preset=selected]'),status=group.locator('[data-group-status]');
+    await expect(page.locator('progress')).toHaveCount(0);
+    await expect(group.locator('[data-source=showrss] .source-badge')).toHaveText('Testing');
+    await expect(status).toHaveText('0/5 checked');
+    await expect(page.locator('[data-preset=additional] [data-group-status]')).toHaveText('Not checked');
+    await page.screenshot({path:'.lab/source-preview-running.png',fullPage:true});
+    await page.locator('[data-preset=selected]>summary').click();
+    await expect(group.locator('.source-list')).toBeHidden();
+    await expect(status).toContainText('4 configured',{timeout:35000});
+    await expect(status).toContainText('1 not added');
+    await expect(group.locator('.source-badge[data-status=added]')).toHaveCount(3);
+    await expect(group.locator('.source-badge[data-status=existing]')).toHaveCount(1);
+    await expect(page.locator('#sources-status')).toContainText('4 sources');
+    await page.locator('[data-preset=selected]>summary').click();
+    await expect(page.locator('[data-source=internetarchive]')).toContainText('Connection or validation failed');
+    await expect(page.locator('[data-source=showrss]')).toContainText('showrss.info');
+    await page.screenshot({path:'.lab/source-preview-results.png',fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.screenshot({path:'.lab/source-preview-mobile.png',fullPage:true});
+    assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
+    console.log('LOCAL_PREVIEW_COLLAPSE_PROGRESS_RESULTS_MOBILE_AND_STATIONARY_HOVER_PASSED');
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack||error.message);process.exitCode=1;});
