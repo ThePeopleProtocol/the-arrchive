@@ -1,10 +1,12 @@
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS sso
-ADD --checksum=sha256:0a3dd63434ba0da6da934dc8932aad0bbb3327fec66339400e4d081ed83edc43 https://github.com/be-nj/jellyfin-sso/releases/download/v1.12.26/jellyfin-sso_1.12.26.0.zip /plugin.zip
+ADD --checksum=sha256:c98883bbcefb8b2d69f98ffa29fc7e12717075e1b3e4edc3f61e8c39e68e3b1e https://github.com/nicoflink/jellyfin-oidc-plugin/releases/download/v0.2.1/oidc-login_0.2.1.0.zip /plugin.zip
+ADD --checksum=sha256:0744da7db07ac175ac0d8a54d91f13d2fb447fb7bead24e9b0de977a3ec5476a https://github.com/nicoflink/jellyfin-oidc-plugin/archive/refs/tags/v0.2.1.tar.gz /corresponding-source.tar.gz
 RUN mkdir /plugin && unzip -q /plugin.zip -d /plugin
 FROM jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
 COPY --from=sso /plugin /opt/project-sso
+COPY --from=sso /corresponding-source.tar.gz /opt/project-sso-source/oidc-login-v0.2.1.tar.gz
 COPY jellyfin-entrypoint.sh /usr/local/bin/project-jellyfin
-COPY brand/licenses/jellyfin-sso*.txt /opt/project-sso/
+COPY brand/licenses/jellyfin-oidc*.txt /opt/project-sso/
 RUN sed -i 's/\r$//' /usr/local/bin/project-jellyfin && chmod 0755 /usr/local/bin/project-jellyfin
 ENV JELLYFIN_Serilog__MinimumLevel__Override__Emby.Server.Implementations.Session.SessionManager=Warning
 ENTRYPOINT ["/usr/local/bin/project-jellyfin"]

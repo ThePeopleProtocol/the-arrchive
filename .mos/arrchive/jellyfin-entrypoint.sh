@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-plugin=/config/plugins/SSO-Authentication_1.12.26.0
+plugin=/config/plugins/OIDC-Login_0.2.1.0
 mkdir -p "$plugin"
 cp /opt/project-sso/* "$plugin/"
 # POSIX shells drop inherited environment names containing dots.

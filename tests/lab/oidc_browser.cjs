@@ -48,7 +48,7 @@ async function ssoLogin(context){
       const service=await owner.newPage();await service.goto(origin+'/'+route+'/');await expect(service).toHaveTitle(new RegExp(name,'i'));await expect(service.locator('body')).toContainText(label);await expect(service.locator('input[type=password]')).toHaveCount(0);await service.close();
     }
     assert.equal((await owner.request.get(origin+'/downloads/api/v2/app/version')).status(),200);
-    assert(status.watchSignIn.endsWith('/sso/oidc/start/mos'));
+    assert(status.watchSignIn.endsWith('/OidcLogin/Start'));
     await page.screenshot({path:'.lab/oidc-project-owner.png',fullPage:true});
     console.log('MOS_OWNER_TO_PROJECT_AND_FOUR_ADMIN_INTERFACES_WITHOUT_APP_PASSWORD_PASSED');
     const watch=status.urls.watch.replace(/\/$/,'');
@@ -58,19 +58,19 @@ async function ssoLogin(context){
     const jfHeaders={Authorization:'MediaBrowser Client="OIDC browser verification", Device="Test", DeviceId="'+crypto.randomUUID()+'", Version="1", Token="'+clientToken+'"'};
     const userResponse=await owner.request.get(watch+'/Users/Me',{headers:jfHeaders});assert.equal(userResponse.status(),200);const user=await userResponse.json();
     assert.equal(user.Name,process.env.LAB_OWNER_EMAIL);assert.equal(user.Policy.IsAdministrator,true);
-    const config=await (await owner.request.get(watch+'/sso/admin/config',{headers:jfHeaders})).json();
-    const provider=config.Providers.find(row=>row.Id==='mos');assert.equal(provider.CreateAccounts,false);assert.equal(provider.ManagePermissions,false);
-    const link=config.Links.find(row=>row.ProviderId==='mos');assert.equal(link.JellyfinUserId.replaceAll('-',''),user.Id.replaceAll('-',''));
+    const config=await (await owner.request.get(watch+'/OidcLogin/Configuration',{headers:jfHeaders})).json();
+    assert.equal(config.configuration.justInTimeProvisioning,false);assert.equal(config.configuration.localLoginPolicy,0);assert.equal(config.configuration.adminGroup,'');
+    const links=await (await owner.request.get(watch+'/OidcLogin/LinkedIdentities',{headers:jfHeaders})).json();const link=links.find(row=>row.userId.replaceAll('-','')===user.Id.replaceAll('-',''));assert(link);
     await page.screenshot({path:'.lab/oidc-jellyfin-owner.png',fullPage:true});
     console.log('PROJECT_WATCH_TILE_TO_JELLYFIN_SSO_AND_EXPLICIT_EXISTING_ACCOUNT_LINK_PASSED');
     const nativePassword=await owner.request.post(watch+'/Users/AuthenticateByName',{headers:{Authorization:'MediaBrowser Client="OIDC password check", Device="Test", DeviceId="'+crypto.randomUUID()+'", Version="1"'},data:{Username:process.env.LAB_OWNER_EMAIL,Pw:password}});
     assert.equal(nativePassword.status(),200);const native=await nativePassword.json();assert.equal(native.User.Id,user.Id);
-    await owner.request.post(watch+'/Sessions/Logout',{headers:{'X-Emby-Token':native.AccessToken}});
+    await owner.request.post(watch+'/Sessions/Logout',{headers:{Authorization:'MediaBrowser Client="OIDC password check", Device="Test", DeviceId="native-password", Version="1", Token="'+native.AccessToken+'"'}});
     console.log('JELLYFIN_PASSWORD_STILL_WORKS_AFTER_OIDC_LOGIN');
     const pair=await (await owner.request.post(watch+'/QuickConnect/Initiate',{headers:{Authorization:'MediaBrowser Client="OIDC TV check", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'}})).json();assert(pair.Code&&pair.Secret);
     const approval=await owner.request.post(origin+'/api/quick-connect',{headers:{Origin:origin},data:{code:pair.Code}});assert.equal(approval.status(),200);
     const tvResponse=await owner.request.post(watch+'/Users/AuthenticateWithQuickConnect',{headers:{Authorization:'MediaBrowser Client="OIDC TV check", Device="Test TV", DeviceId="'+crypto.randomUUID()+'", Version="1"'},data:{Secret:pair.Secret}});
-    assert.equal(tvResponse.status(),200);const tv=await tvResponse.json();assert.equal(tv.User.Id,user.Id);await owner.request.post(watch+'/Sessions/Logout',{headers:{'X-Emby-Token':tv.AccessToken}});
+    assert.equal(tvResponse.status(),200);const tv=await tvResponse.json();assert.equal(tv.User.Id,user.Id);await owner.request.post(watch+'/Sessions/Logout',{headers:{Authorization:'MediaBrowser Client="OIDC TV check", Device="Test TV", DeviceId="native-tv", Version="1", Token="'+tv.AccessToken+'"'}});
     console.log('MOS_PROJECT_SESSION_QUICK_CONNECT_PAIRS_TV_AS_THE_SAME_OWNER');
     const mosLogout=await owner.request.post(homeOrigin+'/suite-manager/api/auth/logout',{headers:{Origin:homeOrigin},data:{}});assert.equal(mosLogout.status(),200);
     await new Promise(resolve=>setTimeout(resolve,6000));
@@ -83,7 +83,7 @@ async function ssoLogin(context){
     console.log('LOCAL_PROJECT_LOGOUT_AND_MOS_LOGOUT_REQUIRE_A_NEW_OWNER_SIGNIN');
     await choose(control,false);
     const fallback=await browser.newContext();await passwordLogin(await fallback.newPage());await fallback.close();
-    await expect.poll(async()=>{try{return (await (await owner.request.get(watch+'/sso/admin/config',{headers:jfHeaders})).json()).Providers.find(row=>row.Id==='mos').Enabled;}catch{return null;}},{timeout:60000}).toBe(false);
+    await expect.poll(async()=>{try{return (await (await owner.request.get(watch+'/OidcLogin/Configuration',{headers:jfHeaders})).json()).configuration.clientId!=='';}catch{return null;}},{timeout:60000}).toBe(false);
     console.log('OIDC_OPT_OUT_PRESERVES_PASSWORD_ACCESS_AND_DISABLES_JELLYFIN_PROVIDER');
     await choose(control,true);await mosLogin(owner);const final=await ssoLogin(owner);await final.page.close();
     await owner.request.post(watch+'/Sessions/Logout',{headers:jfHeaders});

@@ -148,7 +148,7 @@ function publicUrls(){
 }
 let oidcWork;
 function configureOidc(){
-  return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch}).finally(()=>{oidcWork=null;});
+  return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch,readState:()=>read('arrchive-jellyfin-oidc.json',{}),saveState:value=>write('arrchive-jellyfin-oidc.json',value)}).finally(()=>{oidcWork=null;});
 }
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;

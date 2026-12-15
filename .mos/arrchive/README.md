@@ -82,7 +82,7 @@ The package declares MOS staging's `oidc` contract. External packages are opted
 out until the owner enables **Sign in with My Own Suite** in MOS. The hub reads
 `MOS_OIDC_ISSUER`, `MOS_OIDC_CLIENT_ID`, `MOS_OIDC_CLIENT_SECRET` and
 `MOS_OIDC_SUBJECT` from that projection. The client secret also reaches Jellyfin,
-which reads it by environment reference; it is never copied into plugin XML.
+which stores its private machine credential in its protected configuration volume. Its administrator API never returns that secret.
 
 The hub uses pinned `openid-client` 6.9.1 with authorization code, S256 PKCE,
 one-use browser-bound state, nonce, issuer/audience checks and explicit RS256
@@ -97,13 +97,12 @@ Migration uses only this package's recorded administrator, never an email or nam
 from an incoming token. A conflicting identity link fails closed. Household
 accounts and project/Jellyfin password sign-in remain available.
 
-Jellyfin uses the pinned community `be-nj/jellyfin-sso` plugin 1.12.26.0. Its
+Jellyfin uses the pinned community `nicoflink/jellyfin-oidc-plugin` 0.2.1.0. Its
 release ZIP is SHA-256 verified at image build time. Configuration and explicit
 account links use its administrator APIs. Account creation, permission sync,
-self-service linking and picture sync are disabled for the MOS provider. The
+and administrator-group sync are disabled. Password login stays allowed. The native login page is unchanged; the project Watch tile uses the plugin directly. The
 project does not rewrite native pages or credential storage; the plugin owns
-its supported web login flow. Source and bundled-library license notices ship
-with the image. An OIDC-signed-in owner's Watch tile opens that provider directly;
+its supported web login flow. The GPL license, pinned corresponding-source archive and bundled-library license notices ship with the image at `/opt/project-sso` and `/opt/project-sso-source`. An OIDC-signed-in owner's Watch tile opens that provider directly;
 password-signed-in household members retain the ordinary Jellyfin entry point.
 
 **Sign-out remains per application.** MOS's staging provider has known logout and
