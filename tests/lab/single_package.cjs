@@ -175,6 +175,7 @@ async function main(){
       }finally{for(const server of proxies){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}}
     };
     if(process.env.ARRCHIVE_WORKFLOW==='1'){
+      if(process.env.ARRCHIVE_QUALITY)await request('arrchive','/api/quality',{method:'PUT',data:{quality:process.env.ARRCHIVE_QUALITY},headers});
       console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback})}));
       const media=require('./workflow_media.cjs').selectedMedia(),route=media.type==='tv'?'/api/v3/series':'/api/v3/movie';
       const assigned=(await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]);assert(assigned.length);
@@ -183,7 +184,7 @@ async function main(){
       await request('arrchive','/api/quality',{method:'PUT',data:{quality:'balanced'},headers});
       console.log('EXISTING_TITLE_PROFILE_PRESERVED');
     }
-    await require('./auth_cycle.cjs')({apps,account,run,request,until,redactions,provision,hub,cookie,playerKey});
+    if(process.env.ARRCHIVE_WORKFLOW_ONLY!=='1')await require('./auth_cycle.cjs')({apps,account,run,request,until,redactions,provision,hub,cookie,playerKey});
     await run('docker',['restart',apps.get('arrchive').container]);
     await until('Hub returns after restart',async()=>assert((await request('arrchive','/health')).ready));
     assert.equal((await fetch(hub+'/api/status',{headers:{Cookie:cookie}})).status,401);

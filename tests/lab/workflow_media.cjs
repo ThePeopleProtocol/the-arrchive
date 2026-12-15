@@ -5,7 +5,9 @@ const fixtures={
 function selectedMedia(){
   const media=fixtures[process.env.ARRCHIVE_MEDIA||'movie'];
   if(!media)throw Error('ARRCHIVE_MEDIA must be movie or tv');
-  return media;
+  const quality=process.env.ARRCHIVE_QUALITY||'balanced';
+  if(!['saver','balanced','bluray'].includes(quality))throw Error('Unknown fixture quality');
+  return {...media,name:media.name.replace('1080p',quality==='saver'?'720p':'1080p').replace('WEB-DL',quality==='bluray'?'BluRay':'WEB-DL')};
 }
 const matches=(row,media)=>media.type==='tv'?row.tvdbId===media.tvdbId:row.tmdbId===media.tmdbId;
 module.exports={selectedMedia,matches};

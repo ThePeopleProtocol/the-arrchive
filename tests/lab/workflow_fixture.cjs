@@ -27,7 +27,7 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
   const file=path.join(root,name),generated=path.join(root,media.name),inside='/cache/arrchive-generated-'+path.basename(root)+'.mp4';
   await onArtifact({kind:'player-cache',path:inside});
   // Generated test bars carry a real metadata title solely to exercise matching and import.
-  await run('docker',['exec',player.container,'/usr/lib/jellyfin-ffmpeg/ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s=1920x1080:r=2','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t',media.type==='tv'?'1200':'600','-c:v','libx264','-preset','ultrafast','-b:v','1500k','-minrate','1500k','-maxrate','1500k','-bufsize','3000k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','96k','-movflags','+faststart',inside],{timeout:300000});
+  await run('docker',['exec',player.container,'/usr/lib/jellyfin-ffmpeg/ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s='+(media.name.includes('.720p.')?'1280x720':'1920x1080')+':r=2','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t',media.type==='tv'?'1200':'600','-c:v','libx264','-preset','ultrafast','-b:v','1500k','-minrate','1500k','-maxrate','1500k','-bufsize','3000k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','96k','-movflags','+faststart',inside],{timeout:300000});
   await run('docker',['cp',player.container+':'+inside,generated]);
   const generatedDigest=crypto.createHash('sha256').update(fs.readFileSync(generated)).digest('hex');
   if(archive)await run('python3',[path.join(__dirname,'archive_fixture.py'),generated,file,archive]);
