@@ -46,6 +46,7 @@ journal = subprocess.run(['journalctl', '-u', 'caddy', '-u', 'mos-suite-manager'
 assert password not in journal, 'Test password found in a platform journal'
 assert all(key not in journal for key in keys if key), 'Machine key found in a platform journal'
 files = 0
+overlap_size = max([len(password), *(len(key) for key in keys)])
 for root in roots:
     for directory, _, names in os.walk(root, followlinks=False):
         for name in names:
@@ -64,8 +65,8 @@ for root in roots:
                         break
                     content = overlap + block
                     assert password not in content, 'Plaintext test password found in managed app state'
-                    if any(part in ('log', 'logs') for part in file.parts) and file.suffix in ('.txt', '.log'):
+                    if (any(part in ('log', 'logs') for part in file.parts) and file.suffix in ('.txt', '.log')) or file.name.startswith('unpackerr.log'):
                         assert all(key not in content for key in keys if key), 'Machine key found in an app log file'
-                    overlap = content[-len(password):]
+                    overlap = content[-overlap_size:]
             files += 1
 print(json.dumps({'apps': len(packages), 'services': len(containers), 'logs': len(logs), 'stateFiles': files, 'plaintextPasswordFound': False, 'machineKeyInLogs': False}))

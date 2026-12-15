@@ -3,5 +3,5 @@ FROM golift/unpackerr@sha256:47eadf047bafaa7a7033a667673b75aec9926ea07c2fa786294
 COPY unpackerr-entrypoint.sh /usr/local/bin/project-unpackerr
 COPY unpackerr.conf /opt/project-unpackerr.conf
 COPY brand/licenses/unpackerr.txt /opt/project-unpackerr-license.txt
-RUN sed -i 's/\r$//' /usr/local/bin/project-unpackerr /opt/project-unpackerr.conf && chmod 0755 /usr/local/bin/project-unpackerr
+RUN sed -i 's/\r$//' /usr/local/bin/project-unpackerr /opt/project-unpackerr.conf && chmod 0755 /usr/local/bin/project-unpackerr && chmod 0644 /opt/project-unpackerr.conf /opt/project-unpackerr-license.txt
 ENTRYPOINT ["/usr/local/bin/project-unpackerr"]

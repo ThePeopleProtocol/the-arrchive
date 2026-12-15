@@ -73,6 +73,11 @@ async function main(){
       console.log('SERVICE_STARTED '+id);
     }
     await until('All package services become ready',async()=>assert((await request('arrchive','/health')).ready));
+    const extractor=apps.get('unpackerr');
+    assert.equal((await fetch('http://'+extractor.ip+':5656/api/stats')).status,401);
+    assert.equal((await fetch('http://'+extractor.ip+':5656/api/config/general',{headers:{'X-Api-Key':secrets.unpackerrKey}})).status,403);
+    await request('unpackerr','/api/stats');
+    console.log('EXTRACTOR_PRIVATE_MONITORING_AND_CONFIGURATION_ACCESS_REJECTED');
     const provision=(extraEnv=[])=>new Promise((resolve,reject)=>{
       const child=require('node:child_process').spawn('docker',['exec','-i',...extraEnv.flatMap(value=>['-e',value]),apps.get('arrchive').container,'/usr/local/bin/mos-account'],{stdio:['pipe','pipe','pipe']});
       let output='';child.stdout.on('data',data=>{output+=data;});child.stderr.resume();
@@ -196,6 +201,8 @@ async function main(){
       const files=await run('docker',['exec',app.container,'/bin/sh','-c','cat /config/logs/*.txt']);
       for(const secret of redactions)assert(!files.stdout.includes(secret),'A generated credential occurred in a native '+id+' log file');
     }
+    const extractorLogs=await run('docker',['exec',extractor.container,'/bin/sh','-c','cat /config/unpackerr.log*']);
+    for(const secret of redactions)assert(!extractorLogs.stdout.includes(secret),'A generated credential occurred in an extractor log file');
     console.log('RESTART_AND_LOG_CREDENTIAL_CHECK_PASSED');
   }catch(error){failure=error;}
   let cleanupFailed=false;
