@@ -15,7 +15,7 @@ const { execFileSync } = require('node:child_process');
 const officialPackageIds = fs.readdirSync(path.join(mosRoot, 'apps')).filter(id => fs.existsSync(path.join(mosRoot, 'apps', id, 'manifest.json')));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
 const source = { ...buildSourceRecord({repository: 'https://github.com/ThePeopleProtocol/the-arrchive'}), path: '.mos', revision };
-const platformVersion = process.env.MOS_PLATFORM_VERSION || '0.25.0';
+const platformVersion = process.env.MOS_PLATFORM_VERSION || fs.readFileSync(path.join(mosRoot, 'VERSION'), 'utf8').trim();
 let failures = 0;
 const packages = [];
 for (const entry of fs.readdirSync(path.join(root, '.mos'), {withFileTypes: true})) {

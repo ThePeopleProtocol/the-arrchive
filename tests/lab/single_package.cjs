@@ -151,7 +151,8 @@ async function main(){
     // The host follows MOS's first-label route convention, including a namespace prefix.
     assert(Object.keys(status.urls).length===6);
     const before={radarr:await request('radarr','/api/v3/qualityprofile'),sonarr:await request('sonarr','/api/v3/qualityprofile')};
-    for(const [quality,name]of [['saver','Arrchive Storage Saver'],['bluray','Arrchive Blu-ray'],['balanced','Arrchive Balanced']]){
+    const profileNames={saver:'Arrchive Storage Saver',bluray:'Arrchive Blu-ray',balanced:'Arrchive Balanced'};
+    for(const [quality,name]of Object.entries(profileNames)){
       await request('arrchive','/api/quality',{method:'PUT',data:{quality},headers});
       for(const manager of ['radarr','sonarr']){
         assert.deepEqual(await request(manager,'/api/v3/qualityprofile'),before[manager]);
@@ -194,7 +195,12 @@ async function main(){
       if(process.env.ARRCHIVE_QUALITY)await request('arrchive','/api/quality',{method:'PUT',data:{quality:process.env.ARRCHIVE_QUALITY},headers});
       console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback})}));
       const media=require('./workflow_media.cjs').selectedMedia(),route=media.type==='tv'?'/api/v3/series':'/api/v3/movie';
-      const assigned=(await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]);assert(assigned.length);
+      const assigned=(await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]);
+      const expected=before[media.manager].find(row=>row.name===profileNames[process.env.ARRCHIVE_QUALITY||'balanced']);
+      assert(expected);
+      assert.equal(assigned.length,1);
+      assert.equal(assigned[0][1],expected.id,'Requested title must use the selected workflow profile');
+      console.log('WORKFLOW_SELECTED_PROFILE_VERIFIED');
       await request('arrchive','/api/quality',{method:'PUT',data:{quality:'saver'},headers});
       assert.deepEqual((await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]),assigned);
       await request('arrchive','/api/quality',{method:'PUT',data:{quality:'balanced'},headers});

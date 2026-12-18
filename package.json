@@ -5,6 +5,7 @@
   "engines": {"node": ">=22"},
   "scripts": {
     "preview": "node scripts/preview.cjs",
-    "check": "node scripts/validate-catalog.cjs && node --test tests/*.test.cjs"
+    "check:runtime": "node scripts/validate-runtime.cjs",
+    "check": "node scripts/validate-catalog.cjs && node --test tests/*.test.cjs && npm run check:runtime"
   }
 }

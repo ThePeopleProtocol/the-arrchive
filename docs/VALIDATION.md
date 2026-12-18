@@ -2,6 +2,84 @@
 
 ## Current single-package prototype
 
+### Native candidate and single-file archives (2026-12-18)
+
+The local candidate is `.lab/arrchive-native-candidate`, a detached worktree
+at `591e1120b5e888b2b678147fe2dc80ae254f864a`. Its complete package directory
+matches that revision. The local edits update validation, the fixture controller
+and documentation. It includes gateway, Arrchive, Jellyfin, Seerr, Radarr,
+Sonarr, Prowlarr and qBittorrent. It has no automatic archive extraction.
+The development line remains `feat/single-app` at `ee384b4` plus local changes.
+
+| Local package | Services | Routes | Catalog | Unit | MOS runtime | Native installation |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| Candidate 0.4.3 | 8 | 7 | passed | 26 passed | passed | not run |
+| Experimental 0.5.0 | 9 | 7 | passed | 26 passed | failed on service count | not run |
+
+Target MOS `0.25.0` at `995b4bbf28e0d8f8b42456ec2840b8ed9eb5e2ba`.
+The app agent accepts one to eight services and one to eight routes on this
+revision. Regression tests run the MOS projection and pure app-agent validator
+with synthetic configuration and an external package identity. The eight-service,
+eight-route control passed. Nine services and nine routes each triggered the
+count error when tested independently. The nine-service package passes the
+catalog check and exits with failure at the app-agent gate.
+The app agent also enforces separate eight-service limits when connecting
+packages' networks. The offline Arrchive check exercises runtime requests.
+Run `npm.cmd run check` with `MOS_SOURCE_ROOT` pointing to the absolute MOS
+checkout and `MOS_PLATFORM_VERSION=0.25.0` from either worktree.
+
+The candidate digest is
+`sha256:6220a9cc0de423818c1489b5a305ba8f3f2b2709800681bfaaccb27bec8b6e1b`.
+This verifies the local reference contents. The earlier native installation
+record remains historical. **Native installation unverified** for this handoff.
+The experimental package digest is
+`sha256:a9be532a68956098c8a5fafe7c9002a8b4022de3a5fad36a9439e6a0dbd7ebc3`.
+
+The [single-file archive reproduction](SONARR-SINGLE-FILE-ARCHIVE.md) covers
+the current stable Sonarr pin. Its completed-download client uses the
+single-file torrent's `content_path`. The library import rejects the archive
+extension. Radarr can use the subfolder in `root_path` on this qBittorrent
+version. Sonarr's upstream fix is in the v5 beta line, so the stable package
+pin remains in use.
+
+Fresh Docker Desktop runs used the explicitly selected `desktop-linux`
+engine and the [generated-media fixture](../tests/lab/README.md#current-single-package-prototype),
+with `ARRCHIVE_WORKFLOW=1` and `ARRCHIVE_INDEXER=1` for every case.
+The first Storage Saver TV RAR run completed download and timed out waiting
+for automatic Sonarr import. A repeat captured the extractor in `extracted`
+state, the adjacent MP4 in Sonarr's filesystem, and Sonarr's `importPending`
+warning on the RAR output path. The Balanced movie ZIP control passed with the
+full authentication cycle. It verified the selected profile, file identity,
+hardlink import, Jellyfin byte-range streaming and preservation of the
+library video and seeding archive after extractor restart and cleanup.
+The Storage Saver TV ZIP comparison reproduced the same Sonarr warning for a
+ZIP output path after extraction. Storage Saver movie RAR passed the same
+download, extraction, hardlink, streaming and restart/cleanup checks as the
+movie ZIP control. Each run cleaned up its fixture resources. Browser playback
+was not run.
+
+Each cell below is an independent generated-media case. The candidate runs
+plain video only. The broader experimental matrix is gated by the failing
+single-file TV archive regression.
+
+| Media | Preset | Candidate plain | Experimental plain | Experimental ZIP | Experimental RAR |
+| --- | --- | --- | --- | --- | --- |
+| Movie | Storage Saver | passed | not run | not run | passed |
+| Movie | Balanced | passed | not run | passed | not run |
+| Movie | Blu-ray | passed | not run | not run | not run |
+| TV | Storage Saver | passed | passed | failed | failed |
+| TV | Balanced | passed | not run | not run | not run |
+| TV | Blu-ray | passed | not run | not run | not run |
+
+The Windows runs used the local `.lab/handoff-run.ps1` launcher to run
+`node tests/lab/single_package.cjs` in the trusted disposable controller.
+All six candidate cases verified automatic release selection, the selected
+profile, generated file identity, hardlink import and Jellyfin byte-range streaming.
+The candidate's Balanced movie case also passed the full authentication cycle,
+service restart and fixture credential-log checks.
+The per-case logs are under `.lab/handoff-*.log`. The catalog and unit output
+for both worktrees is in `.lab/handoff-{candidate,development}-check.log`.
+
 ### Archive extraction prototype - 2026-12-16
 
 Local package 0.5.0 adds digest-pinned Unpackerr 1.1.1 as a ninth background

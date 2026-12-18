@@ -91,21 +91,28 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
     }
     const completed=await until('qBittorrent webseed download',async()=>{const rows=await request('qbittorrent','/api/v2/torrents/info?hashes='+hash);assert.equal(rows.length,1);assert.equal(rows[0].progress,1);return rows[0];},180000);
     console.log('WORKFLOW_DOWNLOAD_COMPLETED');
+    const diagnostics = () => require('./archive_diagnostics.cjs')({
+      hash, media, archiveName: name, completed, manager, request, run,
+    });
     const imported=await until(media.manager+' automatic completed-download import',async()=>{
       const row=media.type==='tv'?(await request('sonarr','/api/v3/episode?seriesId='+entry.id)).find(item=>item.seasonNumber===1&&item.episodeNumber===1):await request('radarr','/api/v3/movie/'+entry.id);
       assert(row?.hasFile);return row;
-    },240000);
+    },240000).catch(async error => {
+      if (archive) await diagnostics();
+      throw error;
+    });
+    if (archive) await diagnostics();
     const mediaFile=await request(media.manager,'/api/v3/'+media.fileCollection+'/'+imported[media.fileId]);
     const inode=async target=>(await run('docker',['exec',manager.container,'stat','-c','%d:%i:%h',target])).stdout.trim();
     const files=await request('qbittorrent','/api/v2/torrents/files?hash='+hash);assert.equal(files.length,1);
     const originalPath=path.posix.join(completed.save_path,files[0].name);
+    const checksum=async target=>(await run('docker',['exec',manager.container,'sha256sum',target])).stdout.split(/\s/)[0];
+    assert.equal(await checksum(mediaFile.path),generatedDigest,'Imported media differs from the generated original');
     let downloadedPath=originalPath;
     if(archive){
       const found=(await run('docker',['exec',manager.container,'find',completed.save_path,'-type','f','-name',media.name])).stdout.trim().split('\n').filter(Boolean);
       assert.equal(found.length,1,'Expected the generated extracted video');downloadedPath=found[0];
-      const checksum=async target=>(await run('docker',['exec',manager.container,'sha256sum',target])).stdout.split(/\s/)[0];
       assert.equal(await checksum(originalPath),crypto.createHash('sha256').update(bytes).digest('hex'),'Seeding archive changed during extraction');
-      assert.equal(await checksum(mediaFile.path),generatedDigest,'Extracted/imported media differs from the generated original');
       console.log('WORKFLOW_'+archive.toUpperCase()+'_AUTOMATIC_EXTRACTION_AND_ARCHIVE_PRESERVATION_PASSED');
     }
     await onArtifact({kind:'library-file',path:mediaFile.path});
@@ -118,7 +125,6 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
       console.log('WORKFLOW_HARDLINK_IMPORT_COMPLETED');
     }else{
       assert.notEqual(original.split(':').slice(0,2).join(':'),library.split(':').slice(0,2).join(':'));
-      const checksum=async target=>(await run('docker',['exec',manager.container,'sha256sum',target])).stdout.split(/\s/)[0];
       assert.equal(await checksum(downloadedPath),await checksum(mediaFile.path),'Copied import must preserve the complete downloaded file');
       console.log('WORKFLOW_COPY_IMPORT_COMPLETED');
     }

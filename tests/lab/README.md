@@ -2,6 +2,12 @@
 
 ## Current single-package prototype
 
+Run `npm run check` with `MOS_SOURCE_ROOT` and `MOS_PLATFORM_VERSION` set
+for the intended MOS checkout. The offline app-agent gate uses projected
+synthetic configuration and reports runtime acceptance separately from the
+catalog and unit checks. On the recorded MOS 0.25.0 revision, the eight-service
+0.4.3 reference passes and the nine-service 0.5.0 development package fails.
+
 `single_package.cjs` requires a disposable Linux Docker host and root. Set `ARRCHIVE_SOURCE_ROOT` to this repository and run `node tests/lab/single_package.cjs`. It builds the service images declared in the manifest (currently nine), creates uniquely named containers/config volumes and one temporary shared media folder, verifies account setup and repetition, gateway authentication, all three quality presets, shared visibility, hardlinks, read-only Jellyfin access, hub restart and bounded credential-log checks. Cleanup removes only its own tracked containers, volumes, network and temporary files. Images remain cached for subsequent runs.
 
 Set `ARRCHIVE_WORKFLOW=1 ARRCHIVE_INDEXER=1 FIXTURE_BIND_ADDRESS=<lab-private-ip>` to add the generated-video request/search/download/import/indexing/byte-range workflow. The fixture uses a real title only for metadata matching; it serves its own generated video rather than the named film. It needs ordinary metadata connectivity and temporarily serves its fixture on the lab's private network. It does not publish the applications' administration ports.
@@ -12,7 +18,15 @@ For archive qualification, add `ARRCHIVE_ARCHIVE=zip` or `rar`, optionally
 cleanup delays; production retains its normal delays. The test verifies the
 original archive and imported video's hashes and cleanup after extractor restart.
 Single-file RAR television currently exposes a Sonarr import failure; see the
-validation record. Do not treat successful extraction alone as an end-to-end pass.
+validation record. The harness writes `ARCHIVE_FIXTURE_DIAGNOSTICS` before
+teardown when archive import succeeds or times out. It reports paths relative
+to the fixture category, the matching torrent and queue states, extraction
+status and fixture-file timestamps.
+
+For the eight-service reference, leave `ARRCHIVE_ARCHIVE` unset. Run movies and
+TV with each of `saver`, `balanced` and `bluray`. Keep `ARRCHIVE_INDEXER=1`
+for qualification and leave `ARRCHIVE_WORKFLOW_ONLY` unset for at least one
+complete authentication cycle.
 
 Docker Desktop can run the controller inside a disposable Linux container with
 Node 22, Python 3, Docker CLI/buildx and standard Linux utilities. Mount this
