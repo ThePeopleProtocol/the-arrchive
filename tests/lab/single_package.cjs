@@ -81,6 +81,14 @@ async function main(){
     await provision();await provision();console.log('ACCOUNT_PROVISION_AND_REPEAT_PASSED');
     const playerKey=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token;
     apps.get('jellyfin').apiKey=playerKey;redactions.push(playerKey);
+    const enhanced='/JellyfinEnhanced';
+    await until('Jellyfin discovery is configured',async()=>{
+      const config=await request('jellyfin',enhanced+'/public-config');
+      for(const field of ['JellyseerrEnabled','JellyseerrShowSearchResults','RecommendationsPageEnabled','RecommendationsUseNativeTab','DownloadsPageEnabled','DownloadsUseNativeTab']){
+        assert.equal(config[field],true,field);
+      }
+    });
+    assert((await request('jellyfin','/web/index.html')).includes('JellyfinEnhanced'),'Jellyfin Web should load the plugin script');
     const hub='http://'+apps.get('arrchive').ip+':8088';
     assert.equal((await fetch(hub+'/api/status')).status,401);
     assert.equal((await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://wrong.test','Content-Type':'application/json'},body:JSON.stringify(account)})).status,403);
@@ -93,6 +101,25 @@ async function main(){
     const viewer=await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({username:'arrchive-viewer@example.test',password:account.password})});
     assert.equal(viewer.status,200);const viewerCookie=viewer.headers.get('set-cookie').split(';')[0];
     assert.equal((await request('arrchive','/api/status',{headers:{Cookie:viewerCookie}})).canManage,false);
+    const playerLogin=await request('jellyfin','/Users/AuthenticateByName',{
+      method:'POST',data:{Username:'arrchive-viewer@example.test',Pw:account.password},
+      headers:{Authorization:'MediaBrowser Client="Arrchive Lab", Device="Preview", DeviceId="arrchive-enhanced-preview", Version="1"'}
+    });
+    redactions.push(playerLogin.AccessToken);
+    const playerHeaders={Authorization:'MediaBrowser Token="'+playerLogin.AccessToken+'"'};
+    try{
+      const linked=await request('jellyfin',enhanced+'/jellyseerr/user-status',{headers:playerHeaders});
+      assert(linked.active && linked.userFound && linked.reason==='linked','Jellyfin viewer should be linked to Seerr on first use');
+      const roster=await request('seerr','/api/v1/user?take=50');
+      const seerrUser=roster.results.find(user=>String(user.id)===linked.jellyseerrUserId);
+      assert(seerrUser?.jellyfinUserId,'The request user must have a Jellyfin identity');
+      assert.equal(seerrUser.jellyfinUserId.replaceAll('-','').toLowerCase(),playerLogin.User.Id.replaceAll('-','').toLowerCase());
+      const bootstrap=await request('jellyfin',enhanced+'/bootstrap',{headers:playerHeaders});
+      assert(!JSON.stringify(bootstrap).includes(secrets.seerrKey),'Seerr key escaped into the Jellyfin client payload');
+    }finally{
+      await request('jellyfin','/Sessions/Logout',{method:'POST',headers:playerHeaders});
+    }
+    console.log('JELLYFIN_DISCOVERY_LINKED_WITHOUT_SEERR_LOGIN');
     assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
     const gateway='http://'+apps.get('gateway').ip+':8080';
     const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{

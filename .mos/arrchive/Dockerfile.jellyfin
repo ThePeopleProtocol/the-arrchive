@@ -2,9 +2,16 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 ADD --checksum=sha256:c98883bbcefb8b2d69f98ffa29fc7e12717075e1b3e4edc3f61e8c39e68e3b1e https://github.com/nicoflink/jellyfin-oidc-plugin/releases/download/v0.2.1/oidc-login_0.2.1.0.zip /plugin.zip
 ADD --checksum=sha256:0744da7db07ac175ac0d8a54d91f13d2fb447fb7bead24e9b0de977a3ec5476a https://github.com/nicoflink/jellyfin-oidc-plugin/archive/refs/tags/v0.2.1.tar.gz /corresponding-source.tar.gz
 RUN mkdir /plugin && unzip -q /plugin.zip -d /plugin
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS enhanced
+ADD --checksum=sha256:57fb5f9a38615fb0d37f476bf435b3b452d34b0dd0b49f78d340d94ba1b9ef7c https://github.com/n00bcodr/Jellyfin-Enhanced/releases/download/12.19.0.0/Jellyfin.Plugin.JellyfinEnhanced_12.0.0.zip /plugin.zip
+ADD --checksum=sha256:8bd9b819e46ad751b1625f75f7e38bb2d34dac471934ee71e43a66097e6239be https://codeload.github.com/n00bcodr/Jellyfin-Enhanced/tar.gz/d069c38269ccfdc751f5f594bc53108e061ac363 /corresponding-source.tar.gz
+RUN mkdir /plugin && unzip -q /plugin.zip -d /plugin && \
+    tar -xOzf /corresponding-source.tar.gz Jellyfin-Enhanced-d069c38269ccfdc751f5f594bc53108e061ac363/LICENSE > /plugin/COPYING
 FROM jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
 COPY --from=sso /plugin /opt/project-sso
 COPY --from=sso /corresponding-source.tar.gz /opt/project-sso-source/oidc-login-v0.2.1.tar.gz
+COPY --from=enhanced /plugin /opt/project-enhanced
+COPY --from=enhanced /corresponding-source.tar.gz /opt/project-enhanced-source/Jellyfin-Enhanced-12.19.0.0.tar.gz
 COPY jellyfin-entrypoint.sh /usr/local/bin/project-jellyfin
 COPY brand/licenses/jellyfin-oidc*.txt /opt/project-sso/
 RUN sed -i 's/\r$//' /usr/local/bin/project-jellyfin && chmod 0755 /usr/local/bin/project-jellyfin

@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.4.3",
-    "appVersion":  "0.4.2",
+    "version":  "0.4.4",
+    "appVersion":  "0.4.4",
     "oidc": {"redirectPaths":["/auth/mos/callback","/OidcLogin/Callback"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [

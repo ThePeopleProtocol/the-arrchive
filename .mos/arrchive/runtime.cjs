@@ -150,11 +150,51 @@ let oidcWork;
 function configureOidc(){
   return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch,readState:()=>read('arrchive-jellyfin-oidc.json',{}),saveState:value=>write('arrchive-jellyfin-oidc.json',value)}).finally(()=>{oidcWork=null;});
 }
+const enhancedConfigRoute='/Plugins/f69e946a-4b3c-4e9a-8f0a-8d7c1b2c4d9b/Configuration';
+let enhancedConfigurationWarning=false;
+async function configureJellyfinDiscovery(){
+  const seerrKey=key('seerr');
+  if(!seerrKey)return;
+  const urls=publicUrls();
+  const mapping=urls.watch+'|'+urls.requests;
+  try{
+    const current=await request('jellyfin',enhancedConfigRoute);
+    if(typeof current?.JellyseerrEnabled!=='boolean')throw Error('Missing Jellyfin Enhanced settings');
+
+    // Seed the preview when first connecting Seerr. Keep later UI choices.
+    const defaults=current.JellyseerrApiKey?{}:{
+      JellyseerrEnabled:true,
+      JellyseerrShowSearchResults:true,
+      JellyseerrUseMoreInfoModal:true,
+      JellyseerrAutoImportUsers:true,
+      RecommendationsPageEnabled:true,
+      RecommendationsUseNativeTab:true,
+      DownloadsPageEnabled:true,
+      DownloadsUseNativeTab:true
+    };
+    const mappings=(current.JellyseerrUrlMappings || '').split('\n').map(line=>line.trim()).filter(Boolean);
+    const otherMappings=mappings.filter(line=>line.split('|')[0].trim().replace(/\/$/,'').toLowerCase()!==urls.watch.slice(0,-1).toLowerCase());
+    const desired={
+      ...defaults,
+      JellyseerrUrls:endpoints.seerr,
+      JellyseerrApiKey:seerrKey,
+      JellyseerrUrlMappings:[mapping,...otherMappings].join('\n')
+    };
+    if(Object.entries(desired).some(([field,value])=>current[field]!==value)){
+      await request('jellyfin',enhancedConfigRoute,{method:'POST',data:{...current,...desired}});
+    }
+    enhancedConfigurationWarning=false;
+  }catch{
+    if(!enhancedConfigurationWarning)console.warn('Jellyfin discovery configuration is pending. Arrchive will retry.');
+    enhancedConfigurationWarning=true;
+  }
+}
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
   if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
   await configureOidc();
   await downloaderProxy();await libraries();await managerConnections();
+  await configureJellyfinDiscovery();
 }
 async function provision(account){
   if(typeof account?.username!=='string' || typeof account.password!=='string' || account.password.length<8 || !/^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(account.username))throw new SetupError('password-rejected','Choose an email sign-in and a password of at least eight characters.');
