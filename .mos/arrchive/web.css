@@ -10,4 +10,5 @@ nav>a:hover{box-shadow:0 0 0 2px #a48ac84d,0 0 26px #a48ac826}nav>a>img{margin-b
 
 .source-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;min-width:0}.source-identity>strong{font-size:.9rem}.source-identity>.source-address{display:inline;font-size:.72rem!important;overflow-wrap:anywhere}.source-group>.source-outcome{margin:10px 18px;font-size:.8rem;color:#526960}@media(max-width:600px){.source-group>.source-outcome{margin:10px 16px}}
 .watch-tile:hover{box-shadow:inset 0 0 0 2px #d5c5ff,0 0 28px #895bd966}
+.source-group>button:disabled:not([aria-busy="true"]){cursor:default}
 #sources.button{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;padding:14px;border:1px solid #d5e1dc;border-radius:12px;background:#f7faf8;color:#142d39;font-weight:500;box-shadow:none;transition:background .15s,border-color .15s}#sources.button>.service-logo{flex:none;width:30px;height:30px;margin:0}#sources.button:hover{background:#edf3ef;border-color:#b9cec3}@media(prefers-reduced-motion:reduce){#sources.button{transition:none}}@media(max-width:600px){#sources.button{width:100%;padding:14px 16px;gap:12px}}

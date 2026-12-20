@@ -74,14 +74,14 @@ async function oidcOwner(){
   let user;
   if(account.userId)user=await request('jellyfin','/Users/'+encodeURIComponent(account.userId));
   else user=(await request('jellyfin','/Users')).find(row=>row.Name===account.username&&row.Policy?.IsAdministrator);
-  if(!user?.Policy?.IsAdministrator||user.Policy.IsDisabled)throw new SetupError('failed','The linked project administrator is unavailable.');
+  if(!user?.Policy?.IsAdministrator||user.Policy.IsDisabled)throw new SetupError('failed','The linked Arrchive administrator is unavailable.');
   if(!account.userId||!account.oidcSubject)write('arrchive-account.json',{...account,userId:user.Id,oidcSubject:subject});
   return user;
 }
 async function managerAccounts(account){
   for(const [service,version]of [['radarr',3],['sonarr',3],['prowlarr',1]]){
     const host=await request(service,'/api/v'+version+'/config/host');
-    if(host.authenticationMethod.toLowerCase()!=='external')throw new SetupError('failed',service+' must start behind the project sign-in before accounts can be prepared.');
+    if(host.authenticationMethod.toLowerCase()!=='external')throw new SetupError('failed',service+' must start behind the Arrchive sign-in before accounts can be prepared.');
   }
   const form=new URLSearchParams({json:JSON.stringify({web_ui_username:account.username,web_ui_password:account.password,bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:false,upnp:false,web_ui_upnp:false})});
   const result=await fetch(endpoints.qbittorrent+'/api/v2/app/setPreferences',{method:'POST',headers:{Authorization:'Bearer qbt_'+key('qbittorrent'),'Content-Type':'application/x-www-form-urlencoded'},body:form,signal:AbortSignal.timeout(15000)});
@@ -191,10 +191,10 @@ async function configureJellyfinDiscovery(){
 }
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
+  await configureJellyfinDiscovery();
   if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
   await configureOidc();
   await downloaderProxy();await libraries();await managerConnections();
-  await configureJellyfinDiscovery();
 }
 async function provision(account){
   if(typeof account?.username!=='string' || typeof account.password!=='string' || account.password.length<8 || !/^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(account.username))throw new SetupError('password-rejected','Choose an email sign-in and a password of at least eight characters.');
@@ -211,6 +211,7 @@ async function provision(account){
     try{await libraries();await discoveryAccount(account);break;}
     catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
   }
+  await configureJellyfinDiscovery();
   write('arrchive-account.json',{...read('arrchive-account.json',{}),username:account.username,userId});
   write('arrchive-auth-state.json',{...authState,resetPending:false});
   await configureOidc();

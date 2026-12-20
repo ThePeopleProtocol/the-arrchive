@@ -23,7 +23,7 @@ async function refresh({updateQuality=true}={}){
   for(const element of document.querySelectorAll('[data-admin]'))element.hidden=!status.canManage;
   for(const [name,url]of Object.entries(status.urls))document.getElementById(name).href=url;
   if(status.watchSignIn)document.querySelector('#watch').href=status.watchSignIn;
-  document.querySelector('#watch small').textContent=status.watchSignIn?'Continue with My Own Suite. Jellyfin has its own session.':'Same project email and password. Jellyfin has its own session.';
+  document.querySelector('#watch small').textContent=status.watchSignIn?'Continue with My Own Suite. Jellyfin has its own session.':'Use your Arrchive email and password. Jellyfin has its own session.';
   document.querySelector('#watch-address').value=status.urls.watch;
   document.querySelector('#requests-address').value=status.urls.requests;
   document.querySelector('#device-username').value=status.username;
@@ -49,7 +49,7 @@ document.querySelector('#quality-form').addEventListener('submit',async event=>{
 document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(error){notice(error.message);}});
 document.querySelector('#pair-device').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;notice('');
-  try{await api('quick-connect','POST',{code:form.elements.code.value.trim()});form.reset();notice('Device approved. It can now sign in as your current project account.');}
+  try{await api('quick-connect','POST',{code:form.elements.code.value.trim()});form.reset();notice('Device approved. It can now sign in as your Arrchive account.');}
   catch(error){notice(error.message);}finally{button.disabled=false;}
 });
 for(const button of document.querySelectorAll('[data-copy]'))button.addEventListener('click',async()=>{
@@ -69,7 +69,7 @@ setInterval(()=>void updateStatus(),15000);
 window.addEventListener('focus',()=>void updateStatus());
 document.addEventListener('visibilitychange',()=>void updateStatus());
 
-let sourceRefresh=null,sourcePoll=null,lastSourceJob;
+let sourceRefresh=null,sourcePoll=null,lastSourceJob,submittingPreset=null;
 async function refreshSources(){
   if(sourceRefresh)return sourceRefresh;
   sourceRefresh=renderSources().finally(()=>{sourceRefresh=null;});
@@ -95,11 +95,26 @@ async function renderSources(){
         address.textContent=new URL(source.url).hostname;address.className='source-address';note.textContent=source.note;reason.className='source-reason';reason.hidden=true;
         identity.className='source-identity';identity.append(name,address);item.append(identity,status,note,reason);list.append(item);
       }
-      button.textContent=title;button.dataset.sourcePreset=preset;
+      button.textContent=title;button.dataset.addLabel=title;button.dataset.sourcePreset=preset;
       button.addEventListener('click',async()=>{
-        for(const control of container.querySelectorAll('button'))control.disabled=true;
-        try{await api('source-setup','POST',{preset});await sourceRefresh;await refreshSources();}
-        catch(error){notice(error.message);for(const control of container.querySelectorAll('button'))control.disabled=false;}
+        submittingPreset=preset;
+        const controls=[...container.querySelectorAll('button')];
+        const previouslyDisabled=controls.map(control=>control.disabled);
+        for(const control of controls)control.disabled=true;
+        button.setAttribute('aria-busy','true');
+        button.textContent='Checking sources…';
+        try{await api('source-setup','POST',{preset});}
+        catch(error){notice(error.message);}
+        finally{
+          submittingPreset=null;
+          await sourceRefresh?.catch(()=>{});
+          await refreshSources().catch(error=>{
+            notice(error.message);
+            controls.forEach((control,index)=>{control.disabled=previouslyDisabled[index];});
+            button.setAttribute('aria-busy','false');
+            button.textContent='Try again';
+          });
+        }
       });
       const policy=document.createElement('small');policy.className='source-address-policy';policy.textContent='Tests one reviewed address per tracker. Alternate URLs and mirrors are not tried automatically. Existing sources are kept.';
       const outcome=document.createElement('p');outcome.className='source-outcome';outcome.hidden=true;outcome.setAttribute('aria-live','polite');
@@ -107,28 +122,39 @@ async function renderSources(){
       section.append(heading,info,list,outcome,policy,button);container.append(section);
     }
   }
-  for(const button of container.querySelectorAll('button'))button.disabled=Boolean(state.job?.running);
+  for(const section of container.querySelectorAll('[data-preset]')){
+    const preset=section.dataset.preset,job=state.jobs[preset];
+    const rows=[...section.querySelectorAll('[data-source]')];
+    let configured=0,unavailable=0;
+    for(const row of rows){
+      const result=job?.results.find(item=>item.id===row.dataset.source)?.status;
+      const passed=result==='added'||result==='already configured';
+      const installed=state.configured?.includes(row.dataset.source)??passed;
+      const missing=result&&!passed&&!['waiting','testing'].includes(result);
+      const kind=installed?(result==='added'?'added':'existing'):missing?'unavailable':job?.running?(result||'waiting'):'unchecked';
+      if(installed)configured++;
+      if(missing&&!installed)unavailable++;
+      const badge=row.querySelector('.source-badge'),reason=row.querySelector('.source-reason');
+      badge.dataset.status=kind;badge.textContent={added:'Added',existing:'Already configured',waiting:'Waiting',testing:'Testing',unavailable:'Not added',unchecked:'Not checked'}[kind];
+      reason.hidden=kind!=='unavailable';
+      reason.textContent=result==='definition unavailable'?'This tracker is missing from Prowlarr\u2019s current definitions.':result==='not added'?'Checks stopped before this tracker could be added.':'Connection or validation failed. Open Prowlarr for details.';
+    }
+    const complete=rows.length>0&&configured===rows.length;
+    const badge=section.querySelector('[data-group-status]'),button=section.querySelector('button');
+    const checking=job?.running||submittingPreset===preset;
+    button.disabled=Boolean(state.job?.running||submittingPreset||complete);
+    button.setAttribute('aria-busy',String(Boolean(checking)));
+    button.textContent=checking?'Checking sources…':complete?'All sources added':job?'Try again':configured?'Add remaining sources':button.dataset.addLabel;
+    badge.textContent=checking?'Checking sources…':job||configured?configured+' of '+rows.length+' configured':'Not checked';
+    badge.dataset.status=checking?'testing':unavailable?'unavailable':complete?'added':'waiting';
+    const outcome=section.querySelector('.source-outcome');
+    outcome.hidden=!job||job.sync==='waiting';
+    outcome.textContent=outcome.hidden?'':job.sync.startsWith('requested')?'Sync requested for Radarr and Sonarr.':job.sync==='requesting'?'Requesting movie and series sync…':'Application sync: '+job.sync+'.';
+  }
   const job=state.job,encoded=JSON.stringify(job);
   if(encoded!==lastSourceJob){
     lastSourceJob=encoded;
-    if(job){
-      const outcome=container.querySelector('[data-preset="'+job.preset+'"] .source-outcome');
-      const completed=job.results.filter(item=>!['waiting','testing'].includes(item.status)).length;
-      const added=job.results.filter(item=>item.status==='added').length,existing=job.results.filter(item=>item.status==='already configured').length;
-      const unavailable=completed-added-existing;
-      outcome.hidden=job.sync==='waiting';
-      outcome.textContent=job.sync.startsWith('requested')?'Sync requested for Radarr and Sonarr. Completion is not verified here.':job.sync==='requesting'?'Requesting movie and series sync…':'Application sync: '+job.sync+'.';
-      for(const result of job.results){
-        const row=Array.from(container.querySelectorAll('[data-source]')).find(item=>item.dataset.source===result.id);if(!row)continue;
-        const badge=row.querySelector('.source-badge'),reason=row.querySelector('.source-reason');
-        const kind=result.status==='added'?'added':result.status==='already configured'?'existing':['waiting','testing'].includes(result.status)?result.status:'unavailable';
-        badge.dataset.status=kind;badge.textContent={added:'Added',existing:'Already configured',waiting:'Waiting',testing:'Testing',unavailable:'Not added'}[kind];
-        reason.hidden=kind!=='unavailable';reason.textContent=result.status==='definition unavailable'?'This tracker is missing from Prowlarr\u2019s current definitions.':result.status==='not added'?'Checks stopped before this tracker could be added.':'Connection or validation failed. Open Prowlarr for details; the source was not added.';
-      }
-      const badge=container.querySelector('[data-group-status="'+job.preset+'"]');
-      if(badge){badge.textContent=job.running?completed+'/'+job.results.length+' checked':(added+existing)+' configured · '+unavailable+' not added';badge.dataset.status=job.running?'testing':unavailable?'unavailable':'added';}
-      if(!job.running)setTimeout(()=>void updateStatus(),0);
-    }
+    if(job&&!job.running)setTimeout(()=>void updateStatus(),0);
   }
   if(job?.running)sourcePoll=setTimeout(()=>void refreshSources().catch(error=>notice(error.message)),1000);
 }
@@ -139,5 +165,5 @@ void api('sign-in').then(options=>{
   document.querySelector('#password-sign-in').open=!options.mos;
   const target=new URLSearchParams(location.search).get('returnTo');
   if(target)document.querySelector('#mos-sign-in').href='/auth/mos?returnTo='+encodeURIComponent(target);
-  if(new URLSearchParams(location.search).get('signIn')==='failed')notice('MOS sign-in could not be completed. Try again, or use your project password.');
+  if(new URLSearchParams(location.search).get('signIn')==='failed')notice('My Own Suite sign-in failed. Try again or sign in with your Arrchive email and password.');
 }).catch(()=>{});

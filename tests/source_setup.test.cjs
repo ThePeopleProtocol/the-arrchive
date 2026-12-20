@@ -22,6 +22,10 @@ test('presets add passing sources, preserve existing records and retry without d
   assert.ok(!JSON.stringify(result).includes('secret'));
   const before=JSON.stringify(rows);setup.start('selected');await finished(setup);assert.equal(JSON.stringify(rows),before);
   setup.start('additional');await finished(setup);assert.equal(rows.length,7);
+  const state=await setup.status();
+  assert.equal(state.jobs.selected.results.find(row=>row.id==='internetarchive').status,'unavailable; manage manually for details');
+  assert.ok(state.jobs.additional.results.every(row=>row.status==='added'));
+  assert.deepEqual(state.configured,rows.map(identity));
 });
 test('revoked authorization during a test prevents saving and sync',async()=>{
   const {setup,rows,calls}=fixture({revokeOnTest:true});setup.start('selected');const result=await finished(setup);

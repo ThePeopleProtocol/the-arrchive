@@ -114,9 +114,10 @@ and [artwork attribution](brand/CREDITS.md) identify the services.
 
 ## Jellyfin discovery preview
 
-Open **Watch** and sign in to Jellyfin. Search for a missing movie or series,
-then select **Request** in the **Discover on Seerr** results. You can also try
-the **Recommendations** and **Requests** tabs on Jellyfin Home. The standalone
+Open **Discover movies and series in Jellyfin** to browse Seerr's trending,
+popular and upcoming titles. From **Watch**, search for a missing movie or
+series and select **Request** in the **Discover on Seerr** results. The
+**Recommendations** and **Requests** controls are on Jellyfin Home. The standalone
 **Discover & request** tile is available for comparison. In Jellyfin's Modern
 layout, look for the sparkle and download icons in the header. The preview uses
 Jellyfin's server-served web interface. On native TV clients you can continue
