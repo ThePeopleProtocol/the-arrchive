@@ -109,8 +109,7 @@ const server=http.createServer(async(request,response)=>{
         const urls=runtime.publicUrls();
         content=content.toString()
           .replace('<a id="watch" ','<a id="watch" href="'+urls.watch+'" ')
-          .replace('<a id="requests" ','<a id="requests" href="'+urls.requests+'" ')
-          .replace('<a id="jellyfin-discover" ','<a id="jellyfin-discover" href="'+urls.watch+'web/#/recommendations" ');
+          .replace('<a id="requests" ','<a id="requests" href="'+urls.requests+'" ');
       }
       response.end(content);return;
     }

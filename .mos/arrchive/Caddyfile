@@ -45,9 +45,30 @@
 }
 
 :8080 {
-	@health path /health
+	@health {
+		path /health
+		not host {$WATCH_HOST}
+	}
 	handle @health {
 		reverse_proxy arrchive:8088
+	}
+	@watch host {$WATCH_HOST}
+	handle @watch {
+		# A 304 response bypasses Jellyfin Enhanced's entry-page script injection.
+		@webEntry path /web /web/ /web/index.html
+		handle @webEntry {
+			reverse_proxy jellyfin:8096 {
+				header_up X-Forwarded-Proto {$PUBLIC_SCHEME}
+				header_up -If-Modified-Since
+				header_up -If-None-Match
+				header_down Cache-Control "no-store"
+			}
+		}
+		handle {
+			reverse_proxy jellyfin:8096 {
+				header_up X-Forwarded-Proto {$PUBLIC_SCHEME}
+			}
+		}
 	}
 	@oldSources host {$SOURCES_HOST}
 	handle @oldSources {

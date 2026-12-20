@@ -151,7 +151,13 @@ function configureOidc(){
   return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch,readState:()=>read('arrchive-jellyfin-oidc.json',{}),saveState:value=>write('arrchive-jellyfin-oidc.json',value)}).finally(()=>{oidcWork=null;});
 }
 const enhancedConfigRoute='/Plugins/f69e946a-4b3c-4e9a-8f0a-8d7c1b2c4d9b/Configuration';
+const discoveryNavCss=`/* Arrchive discovery navigation */
+@media (min-width: 62rem) {
+  #je-native-tab-link-recommendations { width: auto; padding-inline: .75em; gap: .35em; }
+  #je-native-tab-link-recommendations::after { content: "Discover"; }
+}`;
 let enhancedConfigurationWarning=false;
+let discoveryNavConfigured=false;
 async function configureJellyfinDiscovery(){
   const seerrKey=key('seerr');
   if(!seerrKey)return;
@@ -182,6 +188,15 @@ async function configureJellyfinDiscovery(){
     };
     if(Object.entries(desired).some(([field,value])=>current[field]!==value)){
       await request('jellyfin',enhancedConfigRoute,{method:'POST',data:{...current,...desired}});
+    }
+    if(!discoveryNavConfigured){
+      const brandingRoute='/System/Configuration/branding';
+      const branding=await request('jellyfin',brandingRoute);
+      const customCss=branding.CustomCss||'';
+      if(!customCss.includes(discoveryNavCss)){
+        await request('jellyfin',brandingRoute,{method:'POST',data:{...branding,CustomCss:[customCss,discoveryNavCss].filter(Boolean).join('\n\n')}});
+      }
+      discoveryNavConfigured=true;
     }
     enhancedConfigurationWarning=false;
   }catch{

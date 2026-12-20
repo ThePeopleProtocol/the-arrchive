@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.4.5",
-    "appVersion":  "0.4.5",
+    "version":  "0.4.6",
+    "appVersion":  "0.4.6",
     "oidc": {"redirectPaths":["/auth/mos/callback","/OidcLogin/Callback"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
@@ -273,7 +273,7 @@
                    },
                    {
                        "host":  "arrchive-watch",
-                       "service":  "jellyfin"
+                       "service":  "gateway"
                    },
                    {
                        "host":  "arrchive-requests",

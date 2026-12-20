@@ -89,6 +89,22 @@ async function main(){
       }
     });
     assert((await request('jellyfin','/web/index.html')).includes('JellyfinEnhanced'),'Jellyfin Web should load the plugin script');
+    const gateway='http://'+apps.get('gateway').ip+':8080';
+    const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{
+      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...(data?{'Content-Length':Buffer.byteLength(data)}:{}),...headers}},res=>{
+        let text='';res.on('data',chunk=>{text+=chunk;});res.on('end',()=>resolve({status:res.statusCode,headers:{get:name=>res.headers[name]},text:async()=>text}));
+      });req.on('error',reject);if(data)req.write(data);req.end();
+    });
+    const watchHeaders={Host:'arrchive-watch.fixture.test'};
+    for(const entry of ['/web/','/web/index.html']){
+      const cached=await throughGateway(entry,{...watchHeaders,'If-None-Match':'*','If-Modified-Since':new Date().toUTCString()});
+      assert.equal(cached.status,200,entry+' must serve a fresh Jellyfin entry page');
+      assert.equal(cached.headers.get('cache-control'),'no-store');
+      assert.match(await cached.text(),/JellyfinEnhanced\/script/i);
+    }
+    const branding=await throughGateway('/Branding/Css',watchHeaders);
+    assert.equal(branding.status,200,'Jellyfin branding CSS must pass through the Watch host');
+    assert.match(await branding.text(),/#je-native-tab-link-recommendations::after/);
     const hub='http://'+apps.get('arrchive').ip+':8088';
     assert.equal((await fetch(hub+'/api/status')).status,401);
     assert.equal((await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://wrong.test','Content-Type':'application/json'},body:JSON.stringify(account)})).status,403);
@@ -121,12 +137,6 @@ async function main(){
     }
     console.log('JELLYFIN_DISCOVERY_LINKED_WITHOUT_SEERR_LOGIN');
     assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
-    const gateway='http://'+apps.get('gateway').ip+':8080';
-    const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{
-      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...(data?{'Content-Length':Buffer.byteLength(data)}:{}),...headers}},res=>{
-        let text='';res.on('data',chunk=>{text+=chunk;});res.on('end',()=>resolve({status:res.statusCode,headers:{get:name=>res.headers[name]},text:async()=>text}));
-      });req.on('error',reject);if(data)req.write(data);req.end();
-    });
     for(const [route,id,api]of [['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]]){
       assert.equal((await throughGateway('/'+route+'/',{Accept:'text/html'})).status,302,route+' anonymous page');
       assert.equal((await throughGateway('/'+route+'/api/v'+api+'/system/status',{'X-Api-Key':secrets[id+'Key']})).status,401);
