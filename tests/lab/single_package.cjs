@@ -84,9 +84,9 @@ async function main(){
       const connections=notifications.filter(row=>row.name==='Arrchive Jellyfin library updates');
       assert.equal(connections.length,1,manager+' Jellyfin connection count');
       const [connection]=connections;
-      assert.equal(connection.implementation,'MediaBrowser');
+      assert.equal(connection.implementation,'Webhook');
       assert(connection.onDownload && connection.onUpgrade,manager+' must notify Jellyfin after imports and upgrades');
-      assert.equal(connection.fields.find(field=>field.name==='host').value,'jellyfin');
+      assert.match(connection.fields.find(field=>field.name==='url').value,/^http:\/\/jellyfin:8096\/ScheduledTasks\/Running\/[a-f0-9]+$/);
     }
     const playerKey=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token;
     apps.get('jellyfin').apiKey=playerKey;redactions.push(playerKey);

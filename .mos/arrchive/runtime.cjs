@@ -118,17 +118,21 @@ async function configureImportNotifications(){
   if(importNotificationsConfigured)return;
   const token=read('arrchive-jellyfin-key.json',null)?.token;
   if(!token)throw new SetupError('not-ready','The player integration key is not available.');
-  const player=new URL(endpoints.jellyfin);
+  const task=(await request('jellyfin','/ScheduledTasks')).find(task=>task.Key==='RefreshLibrary');
+  if(!task)throw new SetupError('not-ready','The player library scan task is not available.');
+  const url=endpoints.jellyfin+'/ScheduledTasks/Running/'+encodeURIComponent(task.Id);
   const route='/api/v3/notification';
   const name='Arrchive Jellyfin library updates';
   for(const service of ['radarr','sonarr']){
-    const connections=await request(service,route);
-    if(connections.some(connection=>connection.name===name))continue;
-    const schema=(await request(service,route+'/schema')).find(connection=>connection.implementation==='MediaBrowser');
+    const current=(await request(service,route)).find(connection=>connection.name===name);
+    if(current && current.implementation!=='MediaBrowser')continue;
+    const schema=(await request(service,route+'/schema')).find(connection=>connection.implementation==='Webhook');
     if(!schema)throw new SetupError('not-ready',service+' could not prepare Jellyfin library updates.');
-    const values={host:player.hostname,port:Number(player.port),apiKey:token,updateLibrary:true};
+    const values={url,headers:[{key:'Authorization',value:'MediaBrowser Token="'+token+'"'}]};
     const fields=schema.fields.map(field=>Object.hasOwn(values,field.name)?{...field,value:values[field.name]}:field);
-    await request(service,route,{method:'POST',data:{...schema,name,fields,onDownload:true,onUpgrade:true}});
+    const data={...schema,name,fields,onDownload:true,onUpgrade:true};
+    if(current)await request(service,route+'/'+current.id,{method:'PUT',data:{...data,id:current.id}});
+    else await request(service,route,{method:'POST',data});
   }
   importNotificationsConfigured=true;
 }
