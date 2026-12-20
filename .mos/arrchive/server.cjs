@@ -92,9 +92,9 @@ const server=http.createServer(async(request,response)=>{
       }
       if(status!==200 && request.headers.accept?.includes('text/html')){
         response.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
-        response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Project sign-in</title><link rel="stylesheet" href="/web.css"><main><h1>'+ (status===403?'Administrator access required':'Sign-in temporarily unavailable')+'</h1><p>'+(status===403?'Use the project administrator account to manage sources and service settings.':'Please return to the project and try again shortly.')+'</p><a class="button" href="/">Back to the project</a></main></html>');return;
+        response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Arrchive sign-in</title><link rel="stylesheet" href="/web.css"><main><h1>'+ (status===403?'Administrator access required':'Sign-in temporarily unavailable')+'</h1><p>'+(status===403?'Use the Arrchive administrator account to manage sources and service settings.':'Please return to Arrchive and try again shortly.')+'</p><a class="button" href="/">Back to Arrchive</a></main></html>');return;
       }
-      send(response,status,status===200?{authorized:true}:{error:status===403?'Only the project administrator can open this service.':status===503?'Sign-in could not be checked. Try again shortly.':'Sign in with your project account.'});return;
+      send(response,status,status===200?{authorized:true}:{error:status===403?'Only the Arrchive administrator can open this service.':status===503?'Sign-in could not be checked. Try again shortly.':'Sign in with your Arrchive account.'});return;
     }
     if(request.method==='GET' && url.pathname==='/health'){const status=await runtimeHealth();send(response,status.ready?200:503,status);return;}
     if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
@@ -107,7 +107,9 @@ const server=http.createServer(async(request,response)=>{
       let content=fs.readFileSync(path.join(__dirname,file));
       if(file==='web.html'){
         const urls=runtime.publicUrls();
-        content=content.toString().replace('<a id="watch" ','<a id="watch" href="'+urls.watch+'" ').replace('<a id="requests" ','<a id="requests" href="'+urls.requests+'" ');
+        content=content.toString()
+          .replace('<a id="watch" ','<a id="watch" href="'+urls.watch+'" ')
+          .replace('<a id="requests" ','<a id="requests" href="'+urls.requests+'" ');
       }
       response.end(content);return;
     }
@@ -169,8 +171,8 @@ const server=http.createServer(async(request,response)=>{
     }
     if(url.pathname==='/api/source-setup'){
       const access=await administrator(signedIn);
-      if(access!==200){send(response,access,{error:'Only the project administrator can manage sources.'});return;}
-      if(request.method==='GET'){send(response,200,{sources,job:sourceSetup.snapshot()});return;}
+      if(access!==200){send(response,access,{error:'Only the Arrchive administrator can manage sources.'});return;}
+      if(request.method==='GET'){send(response,200,{sources,...await sourceSetup.status()});return;}
       if(request.method==='POST'){
         const input=await body(request);
         if(!['selected','additional'].includes(input.preset)){send(response,400,{error:'Choose a listed source preset.'});return;}
@@ -180,7 +182,7 @@ const server=http.createServer(async(request,response)=>{
     }
     if(request.method==='PUT' && url.pathname==='/api/quality'){
       const access=await administrator(signedIn);
-      if(access!==200){send(response,access,{error:'Only the project administrator can change request quality.'});return;}
+      if(access!==200){send(response,access,{error:'Only the Arrchive administrator can change request quality.'});return;}
       const input=await body(request);
       const result=await exclusive(async()=>{const current=await administrator(session(request));if(current!==200)return current;await runtime.changeQuality(input.quality);return 200;});
       send(response,result,result===200?{quality:runtime.settings().quality}:{error:'Your sign-in ended before the change could be applied. Sign in again.'});return;

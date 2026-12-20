@@ -318,7 +318,7 @@
                    },
                    {
                        "host":  "arrchive-watch",
-                       "service":  "jellyfin"
+                       "service":  "gateway"
                    },
                    {
                        "host":  "arrchive-requests",

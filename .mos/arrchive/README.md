@@ -124,6 +124,26 @@ its experimental preview is not shipped. Watch and Discover therefore remain
 public navigation links, with their separate sessions explained. Official logos
 and [artwork attribution](brand/CREDITS.md) identify the services.
 
+## Jellyfin discovery preview
+
+Open **Watch** and use **Discover** in Jellyfin to browse Seerr's trending, popular and
+upcoming titles. Search for a missing movie or series and select **Request**
+in the **Discover on Seerr** results. Jellyfin Home also has a **Requests**
+control. The standalone
+**Discover & request** tile is available for comparison. In Jellyfin's Modern
+layout, look for **Discover** and the download icon in the header. The preview uses
+Jellyfin's server-served web interface. On native TV clients you can continue
+watching, and use Jellyfin Web on another device to discover and request.
+
+The Jellyfin image ships [Jellyfin Enhanced 12.19.0.0](https://github.com/n00bcodr/Jellyfin-Enhanced/releases/tag/12.19.0.0)
+and its GPL-3.0 corresponding source. Arrchive configures it during background
+reconciliation after account setup. The plugin proxies requests to Seerr using
+the internal integration key and links viewers by Jellyfin user ID. On first
+use, an unlinked Jellyfin viewer is imported with Seerr's default user
+permissions. Seerr continues to enforce permissions, quotas and approval
+settings. Jellyfin administrators can review links in **Dashboard → Plugins →
+Jellyfin Enhanced → Seerr → Permission Audit**.
+
 ## Guided source setup boundary
 
 Prowlarr already owns the live provider definitions, URL alternatives, test API,

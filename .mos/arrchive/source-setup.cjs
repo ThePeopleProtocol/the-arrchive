@@ -28,7 +28,12 @@ function candidate(schema,source,profile){
 }
 function createSetup({request,authorized,catalog=sources}){
   let job=null;
+  const jobs={};
   const snapshot=()=>job?structuredClone(job):null;
+  async function status(){
+    const configured=await request('prowlarr','/api/v1/indexer').then(rows=>rows.map(identity)).catch(()=>null);
+    return {jobs:structuredClone(jobs),job:snapshot(),configured};
+  }
   async function check(){if(!await authorized())throw Error('Sign-in ended');}
   function start(preset){
     if(!['selected','additional'].includes(preset))throw Error('Unknown source preset');
@@ -36,6 +41,7 @@ function createSetup({request,authorized,catalog=sources}){
     const chosen=catalog.filter(source=>source.preset===preset);
     job={preset,running:true,results:chosen.map(({id,name})=>({id,name,status:'waiting'})),sync:'waiting'};
     const current=job;
+    jobs[preset]=current;
     void (async()=>{
       try{
         await check();
@@ -68,6 +74,6 @@ function createSetup({request,authorized,catalog=sources}){
     })();
     return snapshot();
   }
-  return {start,snapshot};
+  return {start,snapshot,status};
 }
 module.exports={sources,identity,candidate,createSetup};

@@ -96,8 +96,43 @@ async function main(){
       child.stdin.end(JSON.stringify(account)+'\n');
     });
     await provision();await provision();console.log('ACCOUNT_PROVISION_AND_REPEAT_PASSED');
+    for(const manager of ['radarr','sonarr']){
+      const notifications=await request(manager,'/api/v3/notification');
+      const connections=notifications.filter(row=>row.name==='Arrchive Jellyfin library updates');
+      assert.equal(connections.length,1,manager+' Jellyfin connection count');
+      const [connection]=connections;
+      assert.equal(connection.implementation,'Webhook');
+      assert(connection.onDownload && connection.onUpgrade,manager+' must notify Jellyfin after imports and upgrades');
+      assert.match(connection.fields.find(field=>field.name==='url').value,/^http:\/\/jellyfin:8096\/ScheduledTasks\/Running\/[a-f0-9]+$/);
+    }
     const playerKey=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token;
     apps.get('jellyfin').apiKey=playerKey;redactions.push(playerKey);
+    const enhanced='/JellyfinEnhanced';
+    await until('Jellyfin discovery is configured',async()=>{
+      const config=await request('jellyfin',enhanced+'/public-config');
+      for(const field of ['JellyseerrEnabled','JellyseerrShowSearchResults','RecommendationsPageEnabled','RecommendationsUseNativeTab','DownloadsPageEnabled','DownloadsUseNativeTab']){
+        assert.equal(config[field],true,field);
+      }
+      const settings=await request('jellyfin','/Plugins/f69e946a-4b3c-4e9a-8f0a-8d7c1b2c4d9b/Configuration',{headers:{Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-test", Version="1", Token="${playerKey}"`}});
+      assert.equal(settings.TriggerSeerrScanOnItemAdded,true);
+    });
+    assert((await request('jellyfin','/web/index.html')).includes('JellyfinEnhanced'),'Jellyfin Web should load the plugin script');
+    const gateway='http://'+apps.get('gateway').ip+':8080';
+    const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{
+      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...(data?{'Content-Length':Buffer.byteLength(data)}:{}),...headers}},res=>{
+        let text='';res.on('data',chunk=>{text+=chunk;});res.on('end',()=>resolve({status:res.statusCode,headers:{get:name=>res.headers[name]},text:async()=>text}));
+      });req.on('error',reject);if(data)req.write(data);req.end();
+    });
+    const watchHeaders={Host:'arrchive-watch.fixture.test'};
+    for(const entry of ['/web/','/web/index.html']){
+      const cached=await throughGateway(entry,{...watchHeaders,'If-None-Match':'*','If-Modified-Since':new Date().toUTCString()});
+      assert.equal(cached.status,200,entry+' must serve a fresh Jellyfin entry page');
+      assert.equal(cached.headers.get('cache-control'),'no-store');
+      assert.match(await cached.text(),/JellyfinEnhanced\/script/i);
+    }
+    const branding=await throughGateway('/Branding/Css',watchHeaders);
+    assert.equal(branding.status,200,'Jellyfin branding CSS must pass through the Watch host');
+    assert.match(await branding.text(),/#je-native-tab-link-recommendations::after/);
     const hub='http://'+apps.get('arrchive').ip+':8088';
     assert.equal((await fetch(hub+'/api/status')).status,401);
     assert.equal((await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://wrong.test','Content-Type':'application/json'},body:JSON.stringify(account)})).status,403);
@@ -110,13 +145,26 @@ async function main(){
     const viewer=await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({username:'arrchive-viewer@example.test',password:account.password})});
     assert.equal(viewer.status,200);const viewerCookie=viewer.headers.get('set-cookie').split(';')[0];
     assert.equal((await request('arrchive','/api/status',{headers:{Cookie:viewerCookie}})).canManage,false);
-    assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
-    const gateway='http://'+apps.get('gateway').ip+':8080';
-    const throughGateway=(route,headers={},method='GET',data)=>new Promise((resolve,reject)=>{
-      const req=http.request(gateway+route,{method,headers:{Host:'arrchive.fixture.test',...(data?{'Content-Length':Buffer.byteLength(data)}:{}),...headers}},res=>{
-        let text='';res.on('data',chunk=>{text+=chunk;});res.on('end',()=>resolve({status:res.statusCode,headers:{get:name=>res.headers[name]},text:async()=>text}));
-      });req.on('error',reject);if(data)req.write(data);req.end();
+    const playerLogin=await request('jellyfin','/Users/AuthenticateByName',{
+      method:'POST',data:{Username:'arrchive-viewer@example.test',Pw:account.password},
+      headers:{Authorization:'MediaBrowser Client="Arrchive Lab", Device="Preview", DeviceId="arrchive-enhanced-preview", Version="1"'}
     });
+    redactions.push(playerLogin.AccessToken);
+    const playerHeaders={Authorization:'MediaBrowser Token="'+playerLogin.AccessToken+'"'};
+    try{
+      const linked=await request('jellyfin',enhanced+'/jellyseerr/user-status',{headers:playerHeaders});
+      assert(linked.active && linked.userFound && linked.reason==='linked','Jellyfin viewer should be linked to Seerr on first use');
+      const roster=await request('seerr','/api/v1/user?take=50');
+      const seerrUser=roster.results.find(user=>String(user.id)===linked.jellyseerrUserId);
+      assert(seerrUser?.jellyfinUserId,'The request user must have a Jellyfin identity');
+      assert.equal(seerrUser.jellyfinUserId.replaceAll('-','').toLowerCase(),playerLogin.User.Id.replaceAll('-','').toLowerCase());
+      const bootstrap=await request('jellyfin',enhanced+'/bootstrap',{headers:playerHeaders});
+      assert(!JSON.stringify(bootstrap).includes(secrets.seerrKey),'Seerr key escaped into the Jellyfin client payload');
+    }finally{
+      await request('jellyfin','/Sessions/Logout',{method:'POST',headers:playerHeaders});
+    }
+    console.log('JELLYFIN_DISCOVERY_LINKED_WITHOUT_SEERR_LOGIN');
+    assert.equal((await fetch(hub+'/api/quality',{method:'PUT',headers:{Cookie:viewerCookie,Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({quality:'saver'})})).status,403);
     for(const [route,id,api]of [['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]]){
       assert.equal((await throughGateway('/'+route+'/',{Accept:'text/html'})).status,302,route+' anonymous page');
       assert.equal((await throughGateway('/'+route+'/api/v'+api+'/system/status',{'X-Api-Key':secrets[id+'Key']})).status,401);
@@ -193,7 +241,7 @@ async function main(){
     };
     if(process.env.ARRCHIVE_WORKFLOW==='1'){
       if(process.env.ARRCHIVE_QUALITY)await request('arrchive','/api/quality',{method:'PUT',data:{quality:process.env.ARRCHIVE_QUALITY},headers});
-      console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback})}));
+      console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback,automaticAvailability:true})}));
       const media=require('./workflow_media.cjs').selectedMedia(),route=media.type==='tv'?'/api/v3/series':'/api/v3/movie';
       const assigned=(await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]);
       const expected=before[media.manager].find(row=>row.name===profileNames[process.env.ARRCHIVE_QUALITY||'balanced']);

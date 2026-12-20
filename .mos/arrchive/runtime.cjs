@@ -74,14 +74,14 @@ async function oidcOwner(){
   let user;
   if(account.userId)user=await request('jellyfin','/Users/'+encodeURIComponent(account.userId));
   else user=(await request('jellyfin','/Users')).find(row=>row.Name===account.username&&row.Policy?.IsAdministrator);
-  if(!user?.Policy?.IsAdministrator||user.Policy.IsDisabled)throw new SetupError('failed','The linked project administrator is unavailable.');
+  if(!user?.Policy?.IsAdministrator||user.Policy.IsDisabled)throw new SetupError('failed','The linked Arrchive administrator is unavailable.');
   if(!account.userId||!account.oidcSubject)write('arrchive-account.json',{...account,userId:user.Id,oidcSubject:subject});
   return user;
 }
 async function managerAccounts(account){
   for(const [service,version]of [['radarr',3],['sonarr',3],['prowlarr',1]]){
     const host=await request(service,'/api/v'+version+'/config/host');
-    if(host.authenticationMethod.toLowerCase()!=='external')throw new SetupError('failed',service+' must start behind the project sign-in before accounts can be prepared.');
+    if(host.authenticationMethod.toLowerCase()!=='external')throw new SetupError('failed',service+' must start behind the Arrchive sign-in before accounts can be prepared.');
   }
   const form=new URLSearchParams({json:JSON.stringify({web_ui_username:account.username,web_ui_password:account.password,bypass_local_auth:false,bypass_auth_subnet_whitelist_enabled:false,upnp:false,web_ui_upnp:false})});
   const result=await fetch(endpoints.qbittorrent+'/api/v2/app/setPreferences',{method:'POST',headers:{Authorization:'Bearer qbt_'+key('qbittorrent'),'Content-Type':'application/x-www-form-urlencoded'},body:form,signal:AbortSignal.timeout(15000)});
@@ -103,12 +103,38 @@ async function downloaderProxy(){
 }
 async function libraries(){
   let current=await request('jellyfin','/Library/VirtualFolders');
+  let changed=false;
   for(const [name,type,folder]of [['Movies','movies','/data/media/movies'],['Series','tvshows','/data/media/tv']]){
     if(current.some(library=>library.Locations?.includes(folder)))continue;
     if(current.some(library=>library.Name===name))await request('jellyfin','/Library/VirtualFolders/Paths?refreshLibrary=false',{method:'POST',data:{Name:name,PathInfo:{Path:folder}}});
     else await request('jellyfin','/Library/VirtualFolders?'+new URLSearchParams({name,collectionType:type,refreshLibrary:'false'}),{method:'POST',data:{LibraryOptions:{EnableRealtimeMonitor:true,SaveLocalMetadata:false,SaveSubtitlesWithMedia:false,SaveLyricsWithMedia:false,SaveTrickplayWithMedia:false,PathInfos:[{Path:folder}]}}});
+    changed=true;
     current=await request('jellyfin','/Library/VirtualFolders');
   }
+  if(changed)await request('jellyfin','/Library/Refresh',{method:'POST'});
+}
+let importNotificationsConfigured=false;
+async function configureImportNotifications(){
+  if(importNotificationsConfigured)return;
+  const token=read('arrchive-jellyfin-key.json',null)?.token;
+  if(!token)throw new SetupError('not-ready','The player integration key is not available.');
+  const task=(await request('jellyfin','/ScheduledTasks')).find(task=>task.Key==='RefreshLibrary');
+  if(!task)throw new SetupError('not-ready','The player library scan task is not available.');
+  const url=endpoints.jellyfin+'/ScheduledTasks/Running/'+encodeURIComponent(task.Id);
+  const route='/api/v3/notification';
+  const name='Arrchive Jellyfin library updates';
+  for(const service of ['radarr','sonarr']){
+    const current=(await request(service,route)).find(connection=>connection.name===name);
+    if(current && current.implementation!=='MediaBrowser')continue;
+    const schema=(await request(service,route+'/schema')).find(connection=>connection.implementation==='Webhook');
+    if(!schema)throw new SetupError('not-ready',service+' could not prepare Jellyfin library updates.');
+    const values={url,headers:[{key:'Authorization',value:'MediaBrowser Token="'+token+'"'}]};
+    const fields=schema.fields.map(field=>Object.hasOwn(values,field.name)?{...field,value:values[field.name]}:field);
+    const data={...schema,name,fields,onDownload:true,onUpgrade:true};
+    if(current)await request(service,route+'/'+current.id,{method:'PUT',data:{...data,id:current.id}});
+    else await request(service,route,{method:'POST',data});
+  }
+  importNotificationsConfigured=true;
 }
 async function managerConnections(quality=settings().quality){
   const profileName=presets[quality];
@@ -150,8 +176,67 @@ let oidcWork;
 function configureOidc(){
   return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch,readState:()=>read('arrchive-jellyfin-oidc.json',{}),saveState:value=>write('arrchive-jellyfin-oidc.json',value)}).finally(()=>{oidcWork=null;});
 }
+const enhancedConfigRoute='/Plugins/f69e946a-4b3c-4e9a-8f0a-8d7c1b2c4d9b/Configuration';
+const discoveryNavCss=`/* Arrchive discovery navigation */
+@media (min-width: 62rem) {
+  #je-native-tab-link-recommendations { width: auto; padding-inline: .75em; gap: .35em; }
+  #je-native-tab-link-recommendations::after { content: "Discover"; }
+}`;
+let enhancedConfigurationWarning=false;
+let discoveryNavConfigured=false;
+async function configureJellyfinDiscovery(){
+  const seerrKey=key('seerr');
+  if(!seerrKey)return;
+  const urls=publicUrls();
+  const mapping=urls.watch+'|'+urls.requests;
+  try{
+    const current=await request('jellyfin',enhancedConfigRoute);
+    if(typeof current?.JellyseerrEnabled!=='boolean')throw Error('Missing Jellyfin Enhanced settings');
+
+    // Seed the preview when first connecting Seerr. Keep later UI choices.
+    const defaults=current.JellyseerrApiKey?{}:{
+      JellyseerrEnabled:true,
+      JellyseerrShowSearchResults:true,
+      JellyseerrUseMoreInfoModal:true,
+      JellyseerrAutoImportUsers:true,
+      RecommendationsPageEnabled:true,
+      RecommendationsUseNativeTab:true,
+      DownloadsPageEnabled:true,
+      DownloadsUseNativeTab:true
+    };
+    const mappings=(current.JellyseerrUrlMappings || '').split('\n').map(line=>line.trim()).filter(Boolean);
+    const otherMappings=mappings.filter(line=>line.split('|')[0].trim().replace(/\/$/,'').toLowerCase()!==urls.watch.slice(0,-1).toLowerCase());
+    const configuredScan=read('arrchive-seerr-scan.json',false);
+    const desired={
+      ...defaults,
+      ...(!configuredScan?{TriggerSeerrScanOnItemAdded:true}:{}),
+      JellyseerrUrls:endpoints.seerr,
+      JellyseerrApiKey:seerrKey,
+      JellyseerrUrlMappings:[mapping,...otherMappings].join('\n')
+    };
+    if(Object.entries(desired).some(([field,value])=>current[field]!==value)){
+      await request('jellyfin',enhancedConfigRoute,{method:'POST',data:{...current,...desired}});
+    }
+    if(!configuredScan)write('arrchive-seerr-scan.json',true);
+    if(!discoveryNavConfigured){
+      const brandingRoute='/System/Configuration/branding';
+      const branding=await request('jellyfin',brandingRoute);
+      const customCss=branding.CustomCss||'';
+      if(!customCss.includes(discoveryNavCss)){
+        await request('jellyfin',brandingRoute,{method:'POST',data:{...branding,CustomCss:[customCss,discoveryNavCss].filter(Boolean).join('\n\n')}});
+      }
+      discoveryNavConfigured=true;
+    }
+    enhancedConfigurationWarning=false;
+  }catch{
+    if(!enhancedConfigurationWarning)console.warn('Jellyfin discovery configuration is pending. Arrchive will retry.');
+    enhancedConfigurationWarning=true;
+  }
+}
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
+  await configureJellyfinDiscovery();
+  await configureImportNotifications();
   if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
   await configureOidc();
   await downloaderProxy();await libraries();await managerConnections();
@@ -168,9 +253,10 @@ async function provision(account){
   const userId=await jellyfinAccount(account);
   await managerAccounts(account);
   for(let attempt=0;;attempt++){
-    try{await libraries();await discoveryAccount(account);break;}
+    try{await libraries();await configureImportNotifications();await discoveryAccount(account);break;}
     catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
   }
+  await configureJellyfinDiscovery();
   write('arrchive-account.json',{...read('arrchive-account.json',{}),username:account.username,userId});
   write('arrchive-auth-state.json',{...authState,resetPending:false});
   await configureOidc();
