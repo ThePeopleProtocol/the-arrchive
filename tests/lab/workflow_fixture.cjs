@@ -14,7 +14,7 @@ function bencode(value){
   return Buffer.concat([Buffer.from('d'),...Object.keys(value).sort().flatMap(key=>[bencode(key),bencode(value[key])]),Buffer.from('e')]);
 }
 
-module.exports=async function workflow({apps,root,run,request,until,redactions,importMode='hardlink',submitRequest=null,onArtifact=async()=>{},verifyPlayback=async()=>{}}){
+module.exports=async function workflow({apps,root,run,request,until,redactions,importMode='hardlink',submitRequest=null,onArtifact=async()=>{},verifyPlayback=async()=>{},automaticAvailability=false}){
   assert(['hardlink','copy'].includes(importMode));
   const address=process.env.FIXTURE_BIND_ADDRESS;
   assert(net.isIPv4(address),'Set FIXTURE_BIND_ADDRESS to the disposable lab private IPv4 address');
@@ -111,7 +111,9 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
     }
     const key=player.apiKey || (await run('docker',['exec',player.container,'cat','/config/mos-api-key'])).stdout.trim();redactions.push(key);
     const playerBase=`http://${player.ip}:8096`,headers={Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-workflow", Version="1", Token="${key}"`};
-    const refreshed=await fetch(playerBase+'/Library/Refresh',{method:'POST',headers,signal:AbortSignal.timeout(20000)});assert(refreshed.ok,'Jellyfin library refresh returned '+refreshed.status);
+    if(!automaticAvailability){
+      const refreshed=await fetch(playerBase+'/Library/Refresh',{method:'POST',headers,signal:AbortSignal.timeout(20000)});assert(refreshed.ok,'Jellyfin library refresh returned '+refreshed.status);
+    }
     const readerRoot=player.libraryRoot || Object.values(player.manifest.integrations).find(slot=>slot.apply.kind==='shared-storage').apply.path;
     const playerPath=path.posix.join(readerRoot,path.posix.relative('/data/media',mediaFile.path));
     const item=await until('Jellyfin indexes imported media',async()=>{const response=await fetch(playerBase+'/Items?Recursive=true&IncludeItemTypes='+media.itemType+'&Fields=Path,MediaSources',{headers,signal:AbortSignal.timeout(20000)});assert(response.ok);const data=await response.json();const found=data.Items.find(row=>row.Path===playerPath);assert(found);return found;},180000);
@@ -123,6 +125,14 @@ module.exports=async function workflow({apps,root,run,request,until,redactions,i
       assert(parentId,'The generated episode must have a tracked series for cleanup');
     }
     await onArtifact({kind:'player-item',id:item.Id,...(media.type==='tv'?{parentId}:{})});
+    if(automaticAvailability){
+      await until('Seerr recognizes the indexed media',async()=>{
+        const row=await request('seerr','/api/v1/request/'+createdRequest.id);
+        const status=media.type==='tv'?row.media?.seasons?.find(season=>season.seasonNumber===1)?.status:row.media?.status;
+        assert((media.type==='tv'?[4,5]:[5]).includes(status),'Seerr availability is '+status);
+      },180000);
+      console.log('WORKFLOW_AUTOMATIC_SEERR_AVAILABILITY_PASSED');
+    }
     const stream=await fetch(playerBase+`/Videos/${item.Id}/stream?static=true`,{headers:{...headers,Range:'bytes=0-65535'},signal:AbortSignal.timeout(30000)});
     assert.equal(stream.status,206);assert.equal((await stream.arrayBuffer()).byteLength,65536);
     console.log('WORKFLOW_PLAYBACK_STREAM_VERIFIED');

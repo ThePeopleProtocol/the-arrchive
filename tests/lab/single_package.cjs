@@ -79,6 +79,15 @@ async function main(){
       child.stdin.end(JSON.stringify(account)+'\n');
     });
     await provision();await provision();console.log('ACCOUNT_PROVISION_AND_REPEAT_PASSED');
+    for(const manager of ['radarr','sonarr']){
+      const notifications=await request(manager,'/api/v3/notification');
+      const connections=notifications.filter(row=>row.name==='Arrchive Jellyfin library updates');
+      assert.equal(connections.length,1,manager+' Jellyfin connection count');
+      const [connection]=connections;
+      assert.equal(connection.implementation,'MediaBrowser');
+      assert(connection.onDownload && connection.onUpgrade,manager+' must notify Jellyfin after imports and upgrades');
+      assert.equal(connection.fields.find(field=>field.name==='host').value,'jellyfin');
+    }
     const playerKey=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-jellyfin-key.json'])).stdout).token;
     apps.get('jellyfin').apiKey=playerKey;redactions.push(playerKey);
     const enhanced='/JellyfinEnhanced';
@@ -87,6 +96,8 @@ async function main(){
       for(const field of ['JellyseerrEnabled','JellyseerrShowSearchResults','RecommendationsPageEnabled','RecommendationsUseNativeTab','DownloadsPageEnabled','DownloadsUseNativeTab']){
         assert.equal(config[field],true,field);
       }
+      const settings=await request('jellyfin','/Plugins/f69e946a-4b3c-4e9a-8f0a-8d7c1b2c4d9b/Configuration',{headers:{Authorization:`MediaBrowser Client="Arrchive Test", Device="Lab", DeviceId="arrchive-test", Version="1", Token="${playerKey}"`}});
+      assert.equal(settings.TriggerSeerrScanOnItemAdded,true);
     });
     assert((await request('jellyfin','/web/index.html')).includes('JellyfinEnhanced'),'Jellyfin Web should load the plugin script');
     const gateway='http://'+apps.get('gateway').ip+':8080';
@@ -206,7 +217,7 @@ async function main(){
       }finally{for(const server of proxies){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}}
     };
     if(process.env.ARRCHIVE_WORKFLOW==='1'){
-      console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback})}));
+      console.log(JSON.stringify({workflow:await workflow({apps,root,run,request,until,redactions,verifyPlayback,automaticAvailability:true})}));
       const media=require('./workflow_media.cjs').selectedMedia(),route=media.type==='tv'?'/api/v3/series':'/api/v3/movie';
       const assigned=(await request(media.manager,route)).map(item=>[item.id,item.qualityProfileId]);assert(assigned.length);
       await request('arrchive','/api/quality',{method:'PUT',data:{quality:'saver'},headers});

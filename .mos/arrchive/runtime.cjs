@@ -110,6 +110,25 @@ async function libraries(){
     current=await request('jellyfin','/Library/VirtualFolders');
   }
 }
+let importNotificationsConfigured=false;
+async function configureImportNotifications(){
+  if(importNotificationsConfigured)return;
+  const token=read('arrchive-jellyfin-key.json',null)?.token;
+  if(!token)throw new SetupError('not-ready','The player integration key is not available.');
+  const player=new URL(endpoints.jellyfin);
+  const route='/api/v3/notification';
+  const name='Arrchive Jellyfin library updates';
+  for(const service of ['radarr','sonarr']){
+    const connections=await request(service,route);
+    if(connections.some(connection=>connection.name===name))continue;
+    const schema=(await request(service,route+'/schema')).find(connection=>connection.implementation==='MediaBrowser');
+    if(!schema)throw new SetupError('not-ready',service+' could not prepare Jellyfin library updates.');
+    const values={host:player.hostname,port:Number(player.port),apiKey:token,updateLibrary:true};
+    const fields=schema.fields.map(field=>Object.hasOwn(values,field.name)?{...field,value:values[field.name]}:field);
+    await request(service,route,{method:'POST',data:{...schema,name,fields,onDownload:true,onUpgrade:true}});
+  }
+  importNotificationsConfigured=true;
+}
 async function managerConnections(quality=settings().quality){
   const profileName=presets[quality];
   if(!profileName)throw new SetupError('failed','Choose one of the three quality presets.');
@@ -180,8 +199,10 @@ async function configureJellyfinDiscovery(){
     };
     const mappings=(current.JellyseerrUrlMappings || '').split('\n').map(line=>line.trim()).filter(Boolean);
     const otherMappings=mappings.filter(line=>line.split('|')[0].trim().replace(/\/$/,'').toLowerCase()!==urls.watch.slice(0,-1).toLowerCase());
+    const configuredScan=read('arrchive-seerr-scan.json',false);
     const desired={
       ...defaults,
+      ...(!configuredScan?{TriggerSeerrScanOnItemAdded:true}:{}),
       JellyseerrUrls:endpoints.seerr,
       JellyseerrApiKey:seerrKey,
       JellyseerrUrlMappings:[mapping,...otherMappings].join('\n')
@@ -189,6 +210,7 @@ async function configureJellyfinDiscovery(){
     if(Object.entries(desired).some(([field,value])=>current[field]!==value)){
       await request('jellyfin',enhancedConfigRoute,{method:'POST',data:{...current,...desired}});
     }
+    if(!configuredScan)write('arrchive-seerr-scan.json',true);
     if(!discoveryNavConfigured){
       const brandingRoute='/System/Configuration/branding';
       const branding=await request('jellyfin',brandingRoute);
@@ -207,6 +229,7 @@ async function configureJellyfinDiscovery(){
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
   await configureJellyfinDiscovery();
+  await configureImportNotifications();
   if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
   await configureOidc();
   await downloaderProxy();await libraries();await managerConnections();
@@ -223,7 +246,7 @@ async function provision(account){
   const userId=await jellyfinAccount(account);
   await managerAccounts(account);
   for(let attempt=0;;attempt++){
-    try{await libraries();await discoveryAccount(account);break;}
+    try{await libraries();await configureImportNotifications();await discoveryAccount(account);break;}
     catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
   }
   await configureJellyfinDiscovery();
