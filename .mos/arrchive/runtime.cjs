@@ -103,12 +103,15 @@ async function downloaderProxy(){
 }
 async function libraries(){
   let current=await request('jellyfin','/Library/VirtualFolders');
+  let changed=false;
   for(const [name,type,folder]of [['Movies','movies','/data/media/movies'],['Series','tvshows','/data/media/tv']]){
     if(current.some(library=>library.Locations?.includes(folder)))continue;
     if(current.some(library=>library.Name===name))await request('jellyfin','/Library/VirtualFolders/Paths?refreshLibrary=false',{method:'POST',data:{Name:name,PathInfo:{Path:folder}}});
     else await request('jellyfin','/Library/VirtualFolders?'+new URLSearchParams({name,collectionType:type,refreshLibrary:'false'}),{method:'POST',data:{LibraryOptions:{EnableRealtimeMonitor:true,SaveLocalMetadata:false,SaveSubtitlesWithMedia:false,SaveLyricsWithMedia:false,SaveTrickplayWithMedia:false,PathInfos:[{Path:folder}]}}});
+    changed=true;
     current=await request('jellyfin','/Library/VirtualFolders');
   }
+  if(changed)await request('jellyfin','/Library/Refresh',{method:'POST'});
 }
 let importNotificationsConfigured=false;
 async function configureImportNotifications(){
