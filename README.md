@@ -38,8 +38,6 @@ The HP lab uses a physical USB drive for media and its configuration backups. Us
 
 ## Development and testing
 
-The [Jellyfin-first UX design brief](docs/HANDOFF-JELLYFIN-FIRST-UX.md) covers the proposed sign-in, onboarding and settings experience.
-
 Run `npm run preview` for the local UI mockup at `http://127.0.0.1:4173/`. It serves the package's current web files with simulated source-check outcomes. It does not start the media services, authenticate against MOS, contact trackers or change the lab. Choose a demo outcome, expand a source group, then click Add to see progress and results. Refresh to see web-file edits.
 
 Use Node.js 22 or later. Set `MOS_SOURCE_ROOT` to the intended MOS checkout and `MOS_PLATFORM_VERSION` to its version. Run `npm run check` for the catalog, unit and app-agent runtime checks. `npm run check:runtime` runs the offline runtime gate on its own. On the recorded MOS checkout the development package fails that gate. Native installation is verified separately.
