@@ -1,0 +1,81 @@
+﻿/* Version 1. Jellyfin Web 12.4 Home, in desktop and mobile layouts. */
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage {
+  --arrchive-home-gutter: 4vw;
+  --arrchive-card-gap: 18px;
+  background-color: #101014;
+  color: #fafbff;
+}
+
+#view:has(#indexPage.homePage:not(.hide)) > .backgroundContainer:not(.withBackdrop) {
+  background-color: #101014;
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .padded-left {
+  padding-inline-start: var(--arrchive-home-gutter);
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .padded-right {
+  padding-inline-end: var(--arrchive-home-gutter);
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .sectionTitle {
+  color: #fafbff;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .cardImageContainer {
+  border-radius: 7px;
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer :is(a, button):focus-visible {
+  outline: 2px solid #8bdcff;
+  outline-offset: -2px;
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .cardText {
+  color: #c0c7d3;
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .card.overflowBackdropCard {
+  width: calc((100vw - 2 * var(--arrchive-home-gutter)) / 4);
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .overflowBackdropCard > .cardBox {
+  margin-inline-end: var(--arrchive-card-gap);
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer
+  .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"], [data-collectiontype="tvshows"])
+  .cardImageContainer.defaultCardBackground:has(> .cardImageIcon) {
+  background-color: #172235;
+  background-image: linear-gradient(0deg, #0b101a 0%, transparent 58%),
+    radial-gradient(ellipse at 82% 0%, #3b526c, transparent 75%), linear-gradient(140deg, #152236, #233346);
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer
+  .card[data-type="CollectionFolder"][data-collectiontype="tvshows"]
+  .cardImageContainer.defaultCardBackground:has(> .cardImageIcon) {
+  background-image: linear-gradient(0deg, #0b101a 0%, transparent 58%),
+    radial-gradient(ellipse at 82% 0%, #384258, transparent 75%), linear-gradient(140deg, #151d32, #242b3f);
+}
+
+:is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer
+  .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"], [data-collectiontype="tvshows"]) .cardImageIcon {
+  color: #e1e9f4;
+  font-size: clamp(24px, 3vw, 37px);
+  opacity: .8;
+}
+
+@media (max-width: 720px) {
+  :is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .card.overflowBackdropCard {
+    width: calc((100vw - 2 * var(--arrchive-home-gutter) + var(--arrchive-card-gap)) / 2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.layout-desktop, .layout-mobile) #indexPage.homePage .homeSectionsContainer .cardScalable {
+    transition: none;
+  }
+}

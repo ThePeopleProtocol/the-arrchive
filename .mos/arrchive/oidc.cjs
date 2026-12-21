@@ -1,5 +1,5 @@
 const crypto=require('node:crypto');
-const {returnPath}=require('./admin-session.cjs');
+const {intent,localPath}=require('./navigation.js');
 const pending=new Map();
 let discovered;
 const transactionCookie='__Host-project_oidc';
@@ -22,7 +22,7 @@ async function begin(request,url,epoch){
   if(pending.size>=100)throw Error('Too many sign-in requests');
   const {client,config}=await configuration(),id=crypto.randomBytes(32).toString('base64url');
   const verifier=client.randomPKCECodeVerifier(),state=client.randomState(),nonce=client.randomNonce();
-  pending.set(id,{verifier,state,nonce,epoch,expires:Date.now()+300000,returnTo:returnPath(url.searchParams.get('returnTo'))||'/'});
+  pending.set(id,{verifier,state,nonce,epoch,expires:Date.now()+300000,target:intent(url.searchParams)});
   return {cookie:cookie(id),location:client.buildAuthorizationUrl(config,{redirect_uri:origin()+'/auth/mos/callback',scope:'openid profile email groups',state,nonce,code_challenge:await client.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256'}).href};
 }
 async function complete(request,url){
@@ -31,10 +31,15 @@ async function complete(request,url){
   const {client,config}=await configuration();
   const tokens=await client.authorizationCodeGrant(config,new URL(url.pathname+url.search,origin()),{pkceCodeVerifier:saved.verifier,expectedState:saved.state,expectedNonce:saved.nonce,idTokenExpected:true});
   const claims=tokens.claims();assertOwner(claims);
-  return {accessToken:tokens.access_token,expires:Math.min(claims.exp*1000,Date.now()+900000),epoch:saved.epoch,returnTo:saved.returnTo};
+  return {accessToken:tokens.access_token,expires:Math.min(claims.exp*1000,Date.now()+900000),epoch:saved.epoch,returnTo:localPath(saved.target)};
 }
 async function verify(accessToken){
   const {client,config}=await configuration();
   assertOwner(await client.fetchUserInfo(config,accessToken,process.env.MOS_OIDC_SUBJECT));
 }
-module.exports={enabled,begin,complete,verify,assertOwner,clearCookie:()=>cookie('',true)};
+function failurePath(request,url){
+  const saved=pending.get(transaction(request));
+  const target=url.pathname==='/auth/mos'?intent(url.searchParams):saved?.target||{};
+  return localPath(target,'failed');
+}
+module.exports={enabled,begin,complete,verify,assertOwner,failurePath,clearCookie:()=>cookie('',true)};

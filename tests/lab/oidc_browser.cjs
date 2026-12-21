@@ -16,16 +16,17 @@ async function mosLogin(context){
   const response=await context.request.post(homeOrigin+'/suite-manager/api/auth/login',{headers:{Origin:homeOrigin},data:{email:process.env.LAB_OWNER_EMAIL,password:process.env.LAB_OWNER_PASSWORD}});assert.equal(response.status(),200,'MOS owner login');
 }
 async function passwordLogin(page){
-  const ready=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await page.goto(origin+'/');const options=await (await ready).json();if(options.mos)await expect(page.locator('#mos-sign-in')).toBeVisible();
-  if(!await page.locator('#login').isVisible())await page.locator('#password-sign-in summary').click();
+  const ready=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await page.goto(origin+'/?view=settings');const options=await (await ready).json();if(options.mos)await expect(page.locator('#mos-sign-in')).toBeVisible();
+  if(options.mos)await page.getByRole('button',{name:'Sign in with email',exact:true}).click();
   await page.getByLabel('Email',{exact:true}).fill(process.env.LAB_OWNER_EMAIL);
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#content')).toBeVisible();
 }
 async function ssoLogin(context){
-  const page=await context.newPage();await page.goto(origin+'/');
+  const page=await context.newPage();await page.goto(origin+'/?view=settings');
   await page.getByRole('link',{name:'Sign in with My Own Suite',exact:true}).click();
   await expect(page.locator('#content')).toBeVisible({timeout:60000});
+  await expect(page).toHaveURL(origin+'/?view=settings');
   const response=await context.request.get(origin+'/api/status');assert.equal(response.status(),200);
   const status=await response.json();assert.equal(status.authMode,'mos');assert.equal(status.canManage,true);assert.equal(status.username,process.env.LAB_OWNER_EMAIL);
   return {page,status};
@@ -52,7 +53,7 @@ async function ssoLogin(context){
     await page.screenshot({path:'.lab/oidc-project-owner.png',fullPage:true});
     console.log('MOS_OWNER_TO_PROJECT_AND_FOUR_ADMIN_INTERFACES_WITHOUT_APP_PASSWORD_PASSED');
     const watch=status.urls.watch.replace(/\/$/,'');
-    await page.locator('#watch').click();
+    await page.getByRole('link',{name:/Back to Jellyfin/}).click();
     await expect.poll(async()=>page.evaluate(()=>{try{return JSON.parse(localStorage.getItem('jellyfin_credentials'))?.Servers?.some(row=>Boolean(row.AccessToken));}catch{return false;}}),{timeout:60000}).toBe(true);
     const server=await page.evaluate(()=>JSON.parse(localStorage.getItem('jellyfin_credentials')).Servers.find(row=>row.AccessToken));clientToken=server.AccessToken;
     const jfHeaders={Authorization:'MediaBrowser Client="OIDC browser verification", Device="Test", DeviceId="'+crypto.randomUUID()+'", Version="1", Token="'+clientToken+'"'};

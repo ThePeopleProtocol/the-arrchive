@@ -18,7 +18,7 @@ function remote(action,payload){
 }
 async function signIn(context,who,start=origin+'/'){
   const page=await context.newPage();const ready=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await page.goto(start);const options=await (await ready).json();if(options.mos)await expect(page.locator('#mos-sign-in')).toBeVisible();
-  if(!await page.locator('#login').isVisible())await page.locator('#password-sign-in summary').click();
+  if(options.mos)await page.getByRole('button',{name:'Sign in with email',exact:true}).click();
   await page.getByLabel('Email',{exact:true}).fill(who.username);await page.getByLabel('Password',{exact:true}).fill(who.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#content')).toBeVisible();return page;
 }
 const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3]];
@@ -41,7 +41,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     assert.equal((await viewer.request.post(origin+'/api/source-setup',{headers:{Origin:origin},data:{preset:'selected'}})).status(),403);
     for(const [prefix,id,version]of paths)assert.equal((await viewer.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),403);
     assert.equal((await viewer.request.get(origin+'/downloads/api/v2/app/version')).status(),403);
-    await viewerPage.locator('#devices summary').click();
+    await viewerPage.getByRole('button',{name:'Connect a device',exact:true}).click();
     await expect(viewerPage.locator('#device-username')).toHaveValue(identities.viewer.username);
     await expect(viewerPage.locator('#watch-address')).toHaveValue(new URL(base).origin.replace(/^https:\/\/([^.]+)\./,'https://$1-watch.')+'/');
     const quick=JSON.parse(await remote('pair-create',{root:identities.root}));
@@ -58,14 +58,15 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     const admin=await browser.newContext(),errors=[],live={},connections={};admin.setDefaultTimeout(20000);
     const register=page=>{page.on('pageerror',error=>errors.push(error.message));page.on('websocket',socket=>{const prefix=new URL(socket.url()).pathname.split('/')[1];connections[prefix]=(connections[prefix]||0)+1;socket.on('framereceived',()=>{live[prefix]=true;});});};
     const first=await admin.newPage();register(first);const signInReady=first.waitForResponse(response=>new URL(response.url()).pathname==='/api/sign-in');await first.goto(origin+'/sources/settings/indexers');const signInOptions=await (await signInReady).json();if(signInOptions.mos)await expect(first.locator('#mos-sign-in')).toBeVisible();
-    if(!await first.locator('#login').isVisible())await first.locator('#password-sign-in summary').click();
+    if(signInOptions.mos)await first.getByRole('button',{name:'Sign in with email',exact:true}).click();
     await first.getByLabel('Email',{exact:true}).fill(identities.admin.username);await first.getByLabel('Password',{exact:true}).fill(identities.admin.password);await first.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(first).toHaveURL(origin+'/sources/settings/indexers');await expect(first.locator('body')).toContainText('Indexers');
-    const sourceHome=await admin.newPage();await sourceHome.goto(origin+'/');
-    await sourceHome.locator('[data-preset=selected]>summary').click();
-    await sourceHome.locator('[data-preset=additional]>summary').click();
-    await expect(sourceHome.getByRole('button',{name:'Add selected public sources',exact:true})).toBeVisible();
-    await expect(sourceHome.getByRole('button',{name:'Add additional public sources',exact:true})).toBeVisible();
+    const sourceHome=await admin.newPage();await sourceHome.goto(origin+'/?view=settings&section=sources');
+    await sourceHome.locator('[data-preset=selected] summary').click();
+    await sourceHome.locator('[data-preset=additional] summary').click();
+    await expect(sourceHome.getByRole('checkbox',{name:/Selected public sources/})).not.toBeChecked();
+    await expect(sourceHome.getByRole('checkbox',{name:/Additional public sources/})).not.toBeChecked();
+    await expect(sourceHome.getByRole('button',{name:'Check selected sources',exact:true})).toBeDisabled();
     await expect(sourceHome.locator('#source-presets')).toContainText('Historical user-data disclosure concerns');
     const policy=await admin.request.get(origin+'/api/source-setup');assert.equal(policy.status(),200);assert.equal((await policy.json()).sources.length,8);
     assert.equal((await admin.request.post(origin+'/api/source-setup',{headers:{Origin:origin},data:{preset:'unlisted'}})).status(),400);
@@ -84,10 +85,10 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     assert.equal((await anonymousDownload()).status(),401);
     async function anonymousDownload(){const context=await browser.newContext();try{return await context.request.get(origin+'/downloads/api/v2/app/version',{headers:{'X-Forwarded-For':'127.0.0.1'}});}finally{await context.close();}}
     console.log('ONE_SIGNIN_NATIVE_DOWNLOADER_AND_FORGED_HEADER_REJECTION_PASSED');
-    const preview=await admin.newPage();await preview.goto(origin+'/');await expect(preview.locator('#content')).toBeVisible();
+    const preview=await admin.newPage();await preview.goto(origin+'/?view=settings');await expect(preview.locator('#content')).toBeVisible();
     await expect.poll(()=>preview.locator('img').evaluateAll(images=>images.every(image=>image.complete&&image.naturalWidth>0))).toBe(true);
     await preview.screenshot({path:'.lab/auth-cycle-desktop.png',fullPage:true});
-    await preview.setViewportSize({width:390,height:844});await preview.locator('#devices summary').click();
+    await preview.setViewportSize({width:390,height:844});await preview.getByRole('link',{name:/Devices/}).click();
     assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Mobile horizontal overflow');
     await preview.screenshot({path:'.lab/auth-cycle-mobile.png',fullPage:true});await preview.close();
     const established={...connections};
@@ -106,13 +107,13 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await expect.poll(async()=>(await admin.request.put(origin+'/api/quality',{headers:{Origin:origin},data:{quality:'must-not-be-saved'}})).status(),{timeout:12000}).toBe(403);
     await expect.poll(async()=>(await admin.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:12000}).toBe(403);
     await remote('promote',{root:identities.root});await admin.close();
-    const renewed=await browser.newContext();const home=await signIn(renewed,identities.admin);await expect(home.locator('#content')).toBeVisible();
-    await home.getByRole('button',{name:'Sign out',exact:true}).click();await expect(home.locator('#sign-in')).toBeVisible();
+    const renewed=await browser.newContext();const home=await signIn(renewed,identities.admin,origin+'/?view=settings');await expect(home.locator('#content')).toBeVisible();
+    await home.getByRole('button',{name:'Sign out of Arrchive',exact:true}).click();await expect(home.locator('#sign-in')).toBeVisible();
     assert.equal((await renewed.request.get(origin+'/downloads/api/v2/app/version')).status(),401);
     for(const [prefix,id,version]of paths)assert.equal((await renewed.request.get(origin+'/'+prefix+'/api/v'+version+'/system/status',{headers:{'X-Api-Key':identities.keys[id]}})).status(),401);
     await renewed.close();console.log('ROLE_REVOCATION_AND_SHARED_LOGOUT_PASSED');
     assert.deepEqual(errors,[],'Native interface JavaScript errors');
-    const final=await browser.newContext();await signIn(final,identities.admin);assert.equal((await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),200);
+    const final=await browser.newContext();await signIn(final,identities.admin,origin+'/?view=settings');assert.equal((await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),200);
     await run(ssh,[...sshArgs,target.remoteCommand('sudo','docker','stop',hubContainer)]);
     try{assert.notEqual((await final.request.get(origin+'/sources/api/v1/system/status',{headers,timeout:20000})).status(),200);}
     finally{await run(ssh,[...sshArgs,target.remoteCommand('sudo','docker','start',hubContainer)]);}

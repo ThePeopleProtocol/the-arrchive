@@ -4,7 +4,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const runtime=require('./runtime.cjs');
 const oidc=require('./oidc.cjs');
-const {returnPath,authorizeSession,authorizeAdministrator}=require('./admin-session.cjs');
+const {returnPath,authorizeSession,authorizeAdministrator,queueAdministratorWrite}=require('./admin-session.cjs');
 const {sources,createSetup}=require('./source-setup.cjs');
 let sourceOwner=null;
 const sourceSetup=createSetup({request:runtime.request,authorized:async()=>{
@@ -60,6 +60,7 @@ const server=http.createServer(async(request,response)=>{
     const url=new URL(request.url,'http://localhost');
     if(request.method==='GET'&&url.pathname==='/api/sign-in'){send(response,200,{mos:oidc.enabled()});return;}
     if(request.method==='GET'&&['/auth/mos','/auth/mos/callback'].includes(url.pathname)){
+      const failurePath=oidc.failurePath(request,url);
       try{
         const state=authState();if(state.resetPending)throw Error('Account reset pending');
         if(url.pathname==='/auth/mos'){
@@ -76,7 +77,7 @@ const server=http.createServer(async(request,response)=>{
         const token=crypto.randomBytes(32).toString('hex');
         sessions.set(token,{auth:'oidc',epoch:after.epoch,expires:result.expires,administrator:true,username:user.Name,userId:user.Id,oidcAccessToken:result.accessToken});
         response.writeHead(302,{Location:result.returnTo,'Set-Cookie':[cookie(token),oidc.clearCookie()],'Cache-Control':'no-store'});response.end();return;
-      }catch{response.writeHead(302,{Location:'/?signIn=failed','Set-Cookie':oidc.clearCookie(),'Cache-Control':'no-store'});response.end();return;}
+      }catch{response.writeHead(302,{Location:failurePath,'Set-Cookie':oidc.clearCookie(),'Cache-Control':'no-store'});response.end();return;}
     }
     if(request.method==='GET' && url.pathname==='/api/admin-session'){
       const target=returnPath(request.headers['x-project-uri']);
@@ -98,10 +99,10 @@ const server=http.createServer(async(request,response)=>{
     }
     if(request.method==='GET' && url.pathname==='/health'){const status=await runtimeHealth();send(response,status.ready?200:503,status);return;}
     if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
-    if(request.method==='GET' && /^\/brand\/(jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(url.pathname)){
-      response.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'});response.end(fs.readFileSync(path.join(__dirname,url.pathname)));return;
+    if(request.method==='GET' && (/^\/brand\/(arrchive|jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(url.pathname)||url.pathname==='/brand/dusk.webp')){
+      response.writeHead(200,{'Content-Type':url.pathname.endsWith('.webp')?'image/webp':'image/svg+xml','Cache-Control':'public, max-age=3600'});response.end(fs.readFileSync(path.join(__dirname,url.pathname)));return;
     }
-    if(request.method==='GET' && ['/', '/web.js','/web.css'].includes(url.pathname)){
+    if(request.method==='GET' && ['/', '/web.js','/web.css','/navigation.js'].includes(url.pathname)){
       const file=url.pathname==='/'?'web.html':url.pathname.slice(1);
       response.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});
       let content=fs.readFileSync(path.join(__dirname,file));
@@ -141,10 +142,11 @@ const server=http.createServer(async(request,response)=>{
       response.setHeader('Set-Cookie',cookie(token));send(response,200,{signedIn:true});return;
     }
     const signedIn=session(request);
-    if(!signedIn){send(response,401,{error:'Sign in with your Arrchive account.'});return;}
     if(request.method==='POST' && ['/api/logout','/downloads/api/v2/auth/logout'].includes(url.pathname)){
-      const token=sessionToken(request);signedIn.expires=0;sessions.delete(token);await revoke(signedIn);response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
+      if(signedIn){signedIn.expires=0;sessions.delete(sessionToken(request));await revoke(signedIn);}
+      response.setHeader('Set-Cookie',cookie('',true));send(response,200,{signedIn:false});return;
     }
+    if(!signedIn){send(response,401,{error:'Sign in with your Arrchive account.'});return;}
     if(request.method==='POST' && url.pathname==='/api/quick-connect'){
       const access=await authorizeSession(signedIn,verifyIdentity);
       if(access!==200){send(response,access,{error:'Sign in again before connecting a device.'});return;}
@@ -159,15 +161,32 @@ const server=http.createServer(async(request,response)=>{
       return;
     }
     if(request.method==='GET' && url.pathname==='/api/status'){
+      const access=await authorizeSession(signedIn,verifyIdentity);if(access!==200){send(response,access,{error:access===503?'Your sign-in is temporarily unavailable. Try again shortly.':'Your sign-in has ended. Please sign in again.'});return;}
       const status=await runtimeHealth(),storage=runtime.mediaStorageAvailable();let sources=null,searchable=null;
-      const access=await authorizeSession(signedIn,verifyIdentity);if(access!==200){send(response,access,{error:'Your sign-in could not be confirmed. Please sign in again.'});return;}
-      if(signedIn.administrator)try{
-        const [indexers,movies,series]=await Promise.all([runtime.request('prowlarr','/api/v1/indexer'),runtime.request('radarr','/api/v3/indexer'),runtime.request('sonarr','/api/v3/indexer')]);
-        sources=indexers.length;const enabled=rows=>rows.filter(row=>row.enableAutomaticSearch||row.enableRss).length;
+      if(signedIn.administrator){
+        const [indexers,movies,series]=await Promise.all([
+          runtime.request('prowlarr','/api/v1/indexer').catch(()=>null),
+          runtime.request('radarr','/api/v3/indexer').catch(()=>null),
+          runtime.request('sonarr','/api/v3/indexer').catch(()=>null)
+        ]);
+        if(Array.isArray(indexers))sources=indexers.length;
+        const enabled=rows=>Array.isArray(rows)?rows.filter(row=>row.enableAutomaticSearch||row.enableRss).length:null;
         searchable={movies:enabled(movies),series:enabled(series)};
-      }catch{}
+      }
       const urls=runtime.publicUrls();
-      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls,watchSignIn:signedIn.auth==='oidc'&&oidc.enabled()?urls.watch+'OidcLogin/Start':null,authMode:signedIn.auth==='oidc'?'mos':'password',sources,searchable,configured:Boolean(runtime.read('arrchive-account.json',null))});return;
+      const onboarding={};
+      if(signedIn.administrator){
+        try{onboarding.onboarding=runtime.onboarding.state();}
+        catch(error){onboarding.onboardingError=error.message;}
+        onboarding.themeEnabled=runtime.settings().themeEnabled!==false;
+      }
+      send(response,200,{...status,storage,ready:status.ready&&storage,canManage:signedIn.administrator,username:signedIn.username,quality:runtime.settings().quality,urls,watchSignIn:signedIn.auth==='oidc'&&oidc.enabled()?urls.watch+'OidcLogin/Start':null,authMode:signedIn.auth==='oidc'?'mos':'password',sources,searchable,configured:Boolean(runtime.read('arrchive-account.json',null)),...onboarding});return;
+    }
+    if(request.method==='PUT' && url.pathname==='/api/onboarding'){
+      const input=await body(request);
+      const result=await queueAdministratorWrite({getSession:()=>session(request),authorize:administrator,exclusive},
+        ()=>({step:runtime.onboarding.change(input.from,input.step)}));
+      send(response,result.status,result.status===200?{step:result.step}:{error:'Setup progress could not be saved. Check your sign-in and retry.'});return;
     }
     if(url.pathname==='/api/source-setup'){
       const access=await administrator(signedIn);
@@ -176,7 +195,9 @@ const server=http.createServer(async(request,response)=>{
       if(request.method==='POST'){
         const input=await body(request);
         if(!['selected','additional'].includes(input.preset)){send(response,400,{error:'Choose a listed source preset.'});return;}
-        if(!sourceSetup.snapshot()?.running)sourceOwner={request,session:signedIn};
+        const active=sourceSetup.snapshot();
+        if(active?.running && active.preset!==input.preset){send(response,409,{error:'Another source group is being checked. Wait for it to finish and retry.'});return;}
+        if(!active?.running)sourceOwner={request,session:signedIn};
         send(response,202,{job:sourceSetup.start(input.preset)});return;
       }
     }
@@ -184,11 +205,29 @@ const server=http.createServer(async(request,response)=>{
       const access=await administrator(signedIn);
       if(access!==200){send(response,access,{error:'Only the Arrchive administrator can change request quality.'});return;}
       const input=await body(request);
-      const result=await exclusive(async()=>{const current=await administrator(session(request));if(current!==200)return current;await runtime.changeQuality(input.quality);return 200;});
+      const result=await exclusive(async()=>{
+        const current=await administrator(session(request));
+        if(current!==200)return current;
+        if(input.onboardingStep!==undefined && (input.onboardingStep!=='quality'||runtime.onboarding.state()!=='quality')){
+          throw new runtime.SetupError('failed','Setup progress changed. Reload to continue from the saved step.',409);
+        }
+        await runtime.changeQuality(input.quality);
+        return 200;
+      });
       send(response,result,result===200?{quality:runtime.settings().quality}:{error:'Your sign-in ended before the change could be applied. Sign in again.'});return;
     }
+    if(request.method==='PUT' && url.pathname==='/api/jellyfin-theme'){
+      const access=await administrator(signedIn);
+      if(access!==200){send(response,access,{error:'Only an Arrchive administrator can change the Jellyfin theme.'});return;}
+      const input=await body(request);
+      const result=await exclusive(async()=>{
+        const status=await administrator(session(request));
+        return status===200?{status,...await runtime.changeTheme(input.enabled)}:{status};
+      });
+      send(response,result.status,result.status===200?{enabled:result.enabled,warning:result.warning}:{error:'Sign in again before changing Jellyfin appearance.'});return;
+    }
     send(response,404,{error:'Not found'});
-  }catch(error){send(response,error instanceof runtime.SetupError?409:400,{error:error instanceof runtime.SetupError?error.message:'The request could not be completed.'});}
+  }catch(error){send(response,error instanceof runtime.SetupError?([400,503].includes(error.statusCode)?error.statusCode:409):400,{error:error instanceof runtime.SetupError?error.message:'The request could not be completed.'});}
 });
 const timer=setInterval(()=>void exclusive(()=>runtime.reconcile()).catch(()=>{}),15000);
 server.listen(8088,'0.0.0.0');

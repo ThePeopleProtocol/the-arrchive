@@ -132,7 +132,13 @@ async function main(){
     }
     const branding=await throughGateway('/Branding/Css',watchHeaders);
     assert.equal(branding.status,200,'Jellyfin branding CSS must pass through the Watch host');
-    assert.match(await branding.text(),/#je-native-tab-link-recommendations::after/);
+    const installedCss=await branding.text();
+    assert.match(installedCss,/#je-native-tab-link-recommendations::after/);
+    assert.equal((installedCss.match(/\/\* Arrchive theme start \*\//g)||[]).length,1);
+    const art=await throughGateway('/brand/dusk.webp');
+    assert.equal(art.status,200);
+    assert.equal(art.headers.get('content-type'),'image/webp');
+    assert.notEqual((await throughGateway('/brand/films.png')).status,200);
     const hub='http://'+apps.get('arrchive').ip+':8088';
     assert.equal((await fetch(hub+'/api/status')).status,401);
     assert.equal((await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://wrong.test','Content-Type':'application/json'},body:JSON.stringify(account)})).status,403);
@@ -141,10 +147,17 @@ async function main(){
     const headers={Cookie:cookie,Origin:'http://arrchive.fixture.test'};
     const status=await request('arrchive','/api/status',{headers});assert(status.configured && status.sources===0);
     assert(status.canManage);
+    assert.equal(status.onboarding,'sources');
+    const changeStep=(from,step,session=cookie)=>fetch(hub+'/api/onboarding',{method:'PUT',headers:{Cookie:session,Origin:headers.Origin,'Content-Type':'application/json'},body:JSON.stringify({from,step})});
+    assert.equal((await changeStep('sources','quality','')).status,401);
+    assert.equal((await changeStep('sources','invalid')).status,400);
     await request('jellyfin','/Users/New',{method:'POST',data:{Name:'arrchive-viewer@example.test',Password:account.password},headers:{Authorization:'MediaBrowser Token="'+playerKey+'"'}});
     const viewer=await fetch(hub+'/api/login',{method:'POST',headers:{Origin:'http://arrchive.fixture.test','Content-Type':'application/json'},body:JSON.stringify({username:'arrchive-viewer@example.test',password:account.password})});
     assert.equal(viewer.status,200);const viewerCookie=viewer.headers.get('set-cookie').split(';')[0];
-    assert.equal((await request('arrchive','/api/status',{headers:{Cookie:viewerCookie}})).canManage,false);
+    const viewerStatus=await request('arrchive','/api/status',{headers:{Cookie:viewerCookie}});
+    assert.equal(viewerStatus.canManage,false);
+    assert.equal(viewerStatus.onboarding,undefined);
+    assert.equal((await changeStep('sources','quality',viewerCookie)).status,403);
     const playerLogin=await request('jellyfin','/Users/AuthenticateByName',{
       method:'POST',data:{Username:'arrchive-viewer@example.test',Pw:account.password},
       headers:{Authorization:'MediaBrowser Client="Arrchive Lab", Device="Preview", DeviceId="arrchive-enhanced-preview", Version="1"'}
@@ -208,6 +221,19 @@ async function main(){
       }
     }
     console.log('AUTH_AND_THREE_PRESETS_PASSED');
+    assert.equal((await changeStep('sources','quality')).status,200);
+    assert.equal((await request('arrchive','/api/status',{headers})).onboarding,'quality');
+    await request('arrchive','/api/quality',{method:'PUT',data:{quality:'balanced',onboardingStep:'quality'},headers});
+    assert.equal((await changeStep('quality','complete')).status,200);
+    assert.equal((await changeStep('quality','sources')).status,409);
+    const setTheme=enabled=>request('arrchive','/api/jellyfin-theme',{method:'PUT',data:{enabled},headers});
+    const disabled=await setTheme(false);assert(!disabled.warning);
+    const unthemed=await (await throughGateway('/Branding/Css',watchHeaders)).text();
+    assert.doesNotMatch(unthemed,/\/\* Arrchive theme start \*\//);
+    assert.match(unthemed,/#je-native-tab-link-recommendations::after/);
+    const enabled=await setTheme(true);assert(!enabled.warning);
+    assert.equal(((await (await throughGateway('/Branding/Css',watchHeaders)).text()).match(/\/\* Arrchive theme start \*\//g)||[]).length,1);
+    console.log('PERSISTED_ONBOARDING_AND_REVERSIBLE_JELLYFIN_CSS_PASSED');
     for(const manager of ['radarr','sonarr']){
       const client=(await request(manager,'/api/v3/downloadclient')).find(row=>row.name==='Arrchive qBittorrent');
       assert.equal(client.fields.find(field=>field.name==='contentLayout').value,2,'Managed downloads must have an importable subfolder');
@@ -258,6 +284,8 @@ async function main(){
     await run('docker',['restart',apps.get('arrchive').container]);
     await until('Hub returns after restart',async()=>assert((await request('arrchive','/health')).ready));
     assert.equal((await fetch(hub+'/api/status',{headers:{Cookie:cookie}})).status,401);
+    const persisted=JSON.parse((await run('docker',['exec',apps.get('arrchive').container,'cat','/app/config/arrchive-onboarding.json'])).stdout);
+    assert.deepEqual(persisted,{version:1,step:'complete'});
     for(const {container}of apps.values()){
       const logs=await run('docker',['logs',container]);
       for(const [index,secret]of redactions.entries())if(logs.stdout.includes(secret)||logs.stderr.includes(secret)){

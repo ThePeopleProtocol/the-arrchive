@@ -1,169 +1,526 @@
-const message=document.querySelector('#message');
-let signedIn=false,refreshing=false;
-function continueToService(){
-  const value=new URLSearchParams(location.search).get('returnTo');
-  if(!value||!value.startsWith('/')||value.startsWith('//')||/[\\\r\n]/.test(value))return;
-  const target=new URL(value,location.origin);
-  if(target.origin===location.origin&&/^\/(sources|movies|series|downloads)(?:\/|$)/.test(target.pathname))location.replace(target.pathname+target.search);
+﻿const get = id => document.getElementById(id);
+const {intent, localPath, destination} = window.arrchiveNavigation;
+let params = new URLSearchParams(location.search);
+let target = intent(params);
+let screen, status, refreshing = false, navigating = false, authOptions;
+let qualityDirty = false, themeDirty = false, qualitySaved = false;
+let sourceState, sourceRequest, sourceTimer, sourceRun, sourceRevision = 0;
+const panels = ['settings', 'source-panel', 'quality-panel', 'devices', 'tools', 'viewer'];
+
+function notice(message = '', error = false) {
+  get('message').hidden = !message;
+  get('message').dataset.error = String(error);
+  get('message').textContent = message;
 }
-function notice(text){message.textContent=text;message.hidden=!text;}
-function showSignIn(){signedIn=false;document.querySelector('#sign-in').hidden=false;document.querySelector('#content').hidden=true;}
-async function api(route,method='GET',data){
+function stopSources() {
+  sourceRevision++;
+  clearTimeout(sourceTimer);
+  sourceRun?.abort();
+  sourceRun = null;
+}
+function show(next) {
+  if (screen === 'source-panel' && screen !== next) stopSources();
+  const changed = screen !== next;
+  screen = next;
+  const content = panels.includes(next);
+  get('main').className = next === 'sign-in' ? 'welcome' : 'sheet';
+  document.body.classList.toggle('sheet-view', next !== 'sign-in');
+  for (const id of ['sign-in', 'opening', 'recovery', ...panels]) get(id).hidden = next !== id;
+  get('content').hidden = !content;
+  const setup = content && !target.settings && status?.canManage && ['source-panel', 'quality-panel'].includes(next);
+  const quality = next === 'quality-panel';
+  document.querySelector('.setup-chrome').hidden = !setup;
+  get('step-label').textContent = quality ? 'Step 2 of 2' : 'Step 1 of 2';
+  get('setup-progress').value = quality ? 2 : 1;
+  get('sources-next').hidden = !setup;
+  get('quality-back').hidden = !setup;
+  get('quality-submit').textContent = setup ? 'Open Jellyfin' : 'Save quality';
+  get('settings-back').hidden = !target.settings || !status?.canManage || !content || next === 'settings';
+  get('session-footer').hidden = !content || setup;
+  get('viewer-back').hidden = next !== 'devices' || status?.canManage;
+  if (changed) get(next).querySelector('h1')?.focus({preventScroll: true});
+  if (next === 'source-panel') void refreshSources().catch(sourceError);
+}
+
+async function api(route, method = 'GET', data, signal) {
   let response;
-  try{response=await fetch('/api/'+route,{method,headers:{'Content-Type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})});}
-  catch{throw Error('The app could not be reached. Check the connection and try again.');}
-  if(response.status===401 && route!=='login')showSignIn();
-  let result;try{result=await response.json();}catch{throw Error('The app did not respond as expected. Please try again.');}
-  if(!response.ok)throw Error(result.error || 'Please try again.');return result;
-}
-async function refresh({updateQuality=true}={}){
-  const status=await api('status');
-  signedIn=true;
-  document.querySelector('#sign-in').hidden=true;document.querySelector('#content').hidden=false;
-  for(const element of document.querySelectorAll('[data-admin]'))element.hidden=!status.canManage;
-  for(const [name,url]of Object.entries(status.urls))document.getElementById(name).href=url;
-  if(status.watchSignIn)document.querySelector('#watch').href=status.watchSignIn;
-  document.querySelector('#watch small').textContent=status.watchSignIn?'Continue with My Own Suite. Jellyfin has its own session.':'Use your Arrchive email and password. Jellyfin has its own session.';
-  document.querySelector('#watch-address').value=status.urls.watch;
-  document.querySelector('#requests-address').value=status.urls.requests;
-  document.querySelector('#device-username').value=status.username;
-  if(updateQuality)document.querySelector('#quality').value=status.quality;
-  document.querySelector('#sources-status').textContent=status.sources===null?'Sources could not be checked. Open Prowlarr for details.':status.sources===0?'Add a source to enable automatic downloads.':status.sources+' source'+(status.sources===1?' is':'s are')+' configured. Check Prowlarr for source health.';
-  if(status.sources>0&&status.searchable){
-    const missing=[status.searchable.movies===0?'movies':null,status.searchable.series===0?'series':null].filter(Boolean);
-    if(missing.length)document.querySelector('#sources-status').textContent=status.sources+' source'+(status.sources===1?' is':'s are')+' configured, but automatic search is not enabled for '+missing.join(' and ')+'. Open Prowlarr to check source categories, availability and application sync.';
+  try {
+    response = await fetch('/api/' + route, {
+      method, signal,
+      ...(data === undefined ? {} : {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new Error('Arrchive could not be reached. Check the connection and try again.');
   }
-  if(status.canManage)await refreshSources();
-  document.querySelector('#services-status').textContent=status.ready?'All services are reachable.':!status.storage?'Media storage is unavailable. Check your selected drive in MOS.':'Some services are still starting or unavailable. Check the app in MOS.';
+  if (response.status === 401 && !['login', 'status'].includes(route)) requireSignIn();
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error('Arrchive did not respond as expected. Please try again.');
+  }
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Please try again.'), {status: response.status});
+  return result;
 }
-document.querySelector('#login').addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;button.textContent='Signing in…';notice('');
-  try{await api('login','POST',{username:form.elements.username.value,password:form.elements.password.value});form.elements.password.value='';await refresh();continueToService();}
-  catch(error){notice(error.message);}finally{button.disabled=false;button.textContent='Sign in';}
-});
-document.querySelector('#quality-form').addEventListener('submit',async event=>{
-  event.preventDefault();const button=event.currentTarget.querySelector('button'),quality=document.querySelector('#quality');button.disabled=true;quality.disabled=true;button.textContent='Saving…';notice('');
-  try{await api('quality','PUT',{quality:document.querySelector('#quality').value});notice('Quality saved for new requests.');}
-  catch(error){notice(error.message);}finally{button.disabled=false;quality.disabled=false;button.textContent='Save quality';}
-});
-document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(error){notice(error.message);}});
-document.querySelector('#pair-device').addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;notice('');
-  try{await api('quick-connect','POST',{code:form.elements.code.value.trim()});form.reset();notice('Device approved. It can now sign in as your Arrchive account.');}
-  catch(error){notice(error.message);}finally{button.disabled=false;}
-});
-for(const button of document.querySelectorAll('[data-copy]'))button.addEventListener('click',async()=>{
-  const field=document.getElementById(button.dataset.copy);
-  try{await navigator.clipboard.writeText(field.value);notice('Copied.');}
-  catch{field.focus();field.select();notice('Select and copy the highlighted value.');}
-});
-void refresh().then(continueToService).catch(()=>{});
-async function updateStatus(){
-  if(!signedIn || refreshing || document.hidden)return;
-  refreshing=true;
-  try{await refresh({updateQuality:false});}
-  catch{if(signedIn)document.querySelector('#services-status').textContent='The app could not be reached. Check its status in MOS.';else notice('Your settings session has ended. Sign in again to manage settings.');}
-  finally{refreshing=false;}
-}
-setInterval(()=>void updateStatus(),15000);
-window.addEventListener('focus',()=>void updateStatus());
-document.addEventListener('visibilitychange',()=>void updateStatus());
 
-let sourceRefresh=null,sourcePoll=null,lastSourceJob,submittingPreset=null;
-async function refreshSources(){
-  if(sourceRefresh)return sourceRefresh;
-  sourceRefresh=renderSources().finally(()=>{sourceRefresh=null;});
-  return sourceRefresh;
+function renderSignIn(mode) {
+  const title = get('welcome-title');
+  const description = get('welcome-description');
+  title.textContent = mode === 'paused' ? 'Resume setup' : 'Welcome';
+  description.textContent = mode === 'paused' ? 'Sign in when you’re ready to finish setting up Jellyfin.' :
+    target.settings || target.returnTo ? 'Sign in to continue to your Arrchive settings.' :
+      'Sign in to set up your media library.';
+  const mos = authOptions?.mos === true;
+  const email = mode === 'failed' || !mos;
+  get('mos-sign-in').hidden = !mos;
+  get('email-entry').hidden = email;
+  get('password-sign-in').hidden = !email;
+  get('sign-in-back').hidden = !mos;
+  const query = new URL(localPath(target, 'resume'), location.origin).searchParams;
+  query.delete('signIn');
+  get('mos-sign-in').href = '/auth/mos' + (query.size ? '?' + query : '');
 }
-async function renderSources(){
-  const state=await api('source-setup'),container=document.querySelector('#source-presets');
-  clearTimeout(sourcePoll);
-  if(!container.children.length){
-    for(const [preset,title,description]of [
-      ['selected','Add selected public sources','Selected for clearer provenance and fewer identified concerns. These sources may still log activity or contain harmful or copyrighted material. Nothing is guaranteed. Mostly TV and anime; general movie coverage is limited.'],
-      ['additional','Add additional public sources','Broader coverage, with historical privacy concerns, less certain moderation or other reputation concerns. Review the sources below before adding.']
-    ]){
-      const section=document.createElement('details'),heading=document.createElement('summary'),label=document.createElement('span'),subtitle=document.createElement('small'),badge=document.createElement('span'),info=document.createElement('p'),list=document.createElement('ul'),button=document.createElement('button');
-      section.className='source-group';section.dataset.preset=preset;
-      label.className='source-group-label';label.append(preset==='selected'?'Selected public sources':'Additional public sources');
-      subtitle.textContent=state.sources.filter(item=>item.preset===preset).length+' trackers · '+(preset==='selected'?'Clearer provenance, fewer identified concerns':'More coverage, additional concerns');
-      label.append(subtitle);badge.className='source-badge';badge.dataset.groupStatus=preset;badge.textContent='Not checked';heading.append(label,badge);
-      info.textContent=description;info.className='source-description';list.className='source-list';
-      for(const source of state.sources.filter(item=>item.preset===preset)){
-        const item=document.createElement('li'),identity=document.createElement('span'),name=document.createElement('strong'),status=document.createElement('span'),address=document.createElement('small'),note=document.createElement('small'),reason=document.createElement('small');
-        item.dataset.source=source.id;name.textContent=source.name;status.className='source-badge';status.dataset.status='waiting';status.textContent='Not checked';
-        address.textContent=new URL(source.url).hostname;address.className='source-address';note.textContent=source.note;reason.className='source-reason';reason.hidden=true;
-        identity.className='source-identity';identity.append(name,address);item.append(identity,status,note,reason);list.append(item);
+function requireSignIn(mode, message) {
+  status = null;
+  show('sign-in');
+  renderSignIn(mode);
+  if (message) notice(message, mode !== 'paused');
+}
+const signInOptions = api('sign-in').then(options => {
+  authOptions = options;
+  if (screen === 'sign-in' || !screen) renderSignIn(params.get('signIn'));
+}).catch(() => {
+  authOptions = {mos: false};
+  if (screen === 'sign-in' || !screen) renderSignIn(params.get('signIn'));
+});
+
+function coverage(count) {
+  if (count === undefined || count === null) return 'unavailable';
+  if (!count) return 'no search or RSS sources enabled';
+  return count + (count === 1 ? ' source enabled' : ' sources enabled') + ' for search or RSS';
+}
+function renderStatus(next) {
+  status = next;
+  const {urls} = status;
+  for (const key of ['watch', 'requests', 'movies', 'series', 'sources', 'downloads']) {
+    get(key)?.setAttribute('href', urls[key]);
+  }
+  get('requests-tool').href = urls.requests;
+  get('sources-tool').href = urls.sources;
+  for (const element of document.querySelectorAll('[data-watch]')) element.href = status.watchSignIn || urls.watch;
+  get('watch-address').value = urls.watch;
+  get('requests-address').value = urls.requests;
+  get('device-username').value = status.username;
+  if (!qualityDirty && get('quality-form').elements.quality) get('quality-form').elements.quality.value = status.quality;
+  if (!themeDirty) get('theme-form').elements.theme.checked = status.themeEnabled !== false;
+  const summary = status.sources === null ? 'Source status unavailable' :
+    status.sources + (status.sources === 1 ? ' source configured' : ' sources configured');
+  get('settings-sources').textContent = summary;
+  get('sources-status').textContent = summary + '. Movies: ' + coverage(status.searchable?.movies) +
+    '. Series: ' + coverage(status.searchable?.series) + '.';
+  get('settings-quality').textContent = {saver: 'Storage saver · 720p', balanced: 'Balanced · 1080p', bluray: 'Blu-ray · 1080p'}[status.quality] || '';
+  get('services-status').textContent = status.ready ? 'All services are reachable.' :
+    !status.storage ? 'Media storage is unavailable. Check your selected drive in MOS.' :
+      'Some services are unavailable. Check the installation in MOS.';
+  const settingsTarget = {...target, settings: true, section: null, returnTo: null};
+  get('settings-back').href = localPath(settingsTarget);
+  get('recovery-settings').href = localPath(settingsTarget);
+  for (const link of get('settings').querySelectorAll('a[href^="/?view=settings"]')) {
+    const section = new URL(link.href).searchParams.get('section');
+    link.href = localPath({...settingsTarget, section});
+  }
+}
+function recover(error) {
+  let title = 'Arrchive is temporarily unavailable';
+  let description = error?.message || 'Check the installation in My Own Suite, then try again.';
+  if (status?.canManage) {
+    if (status.onboardingError) {
+      title = 'Setup progress unavailable';
+      description = status.onboardingError;
+    } else if (!status.configured) {
+      title = 'Finish account setup in My Own Suite';
+      description = 'Open Arrchive in My Own Suite and check its administrator account, then check again here.';
+    } else if (!status.storage) {
+      title = 'Media drive unavailable';
+      description = 'Check that your selected drive is connected and readable in My Own Suite.';
+    } else if (!status.services?.jellyfin) {
+      title = 'Jellyfin is unavailable';
+      description = 'Check that Jellyfin is running in My Own Suite, then check again.';
+    }
+  }
+  get('recovery-title').textContent = title;
+  get('recovery-description').textContent = description;
+  get('recovery-settings').hidden = !status?.canManage;
+  show('recovery');
+}
+function openWatch() {
+  if (navigating) return;
+  navigating = true;
+  show('opening');
+  requestAnimationFrame(() => requestAnimationFrame(() => location.replace(status.watchSignIn || status.urls.watch)));
+}
+async function enter() {
+  if (refreshing || navigating) return;
+  refreshing = true;
+  try {
+    const mode = params.get('signIn');
+    if (['failed', 'paused', 'signed-out'].includes(mode)) {
+      requireSignIn(mode, {
+        failed: 'My Own Suite sign-in failed. Try again or sign in with email.',
+        paused: 'Your setup progress is saved.',
+        'signed-out': 'Signed out of Arrchive. Jellyfin and Seerr sessions are separate.'
+      }[mode]);
+      return;
+    }
+    const next = await api('status');
+    renderStatus(next);
+    switch (destination({target, status})) {
+      case 'manager': location.replace(target.returnTo); break;
+      case 'settings':
+        show(({sources: 'source-panel', quality: 'quality-panel', devices: 'devices', tools: 'tools'})[target.section] || 'settings');
+        break;
+      case 'viewer':
+        show('viewer');
+        if (target.settings || target.returnTo) notice('Only Arrchive administrators can manage this installation.', true);
+        break;
+      case 'onboarding': show(status.onboarding === 'quality' ? 'quality-panel' : 'source-panel'); break;
+      case 'watch': openWatch(); break;
+      case 'recovery': recover(); break;
+    }
+  } catch (error) {
+    if (error.status === 401) requireSignIn();
+    else recover(error);
+  } finally {
+    refreshing = false;
+  }
+}
+async function refreshStatus() {
+  if (!status || refreshing || navigating || document.hidden) return;
+  refreshing = true;
+  try {
+    const next = await api('status');
+    renderStatus(next);
+    if (!next.canManage && (target.settings || !['viewer', 'devices'].includes(screen))) show('viewer');
+    if (screen === 'source-panel') await refreshSources();
+  } catch (error) {
+    if (error.status === 401) requireSignIn(null, 'Your Arrchive session ended. Sign in to continue.');
+    else notice(error.message, true);
+  } finally {
+    refreshing = false;
+  }
+}
+
+async function action(button, run) {
+  if (button.disabled) return;
+  button.disabled = true;
+  notice();
+  try { await run(); }
+  catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+}
+get('email-entry').onclick = () => {
+  get('email-entry').hidden = true;
+  get('mos-sign-in').hidden = true;
+  get('password-sign-in').hidden = false;
+  get('login').elements.username.focus();
+};
+get('sign-in-back').onclick = () => {
+  renderSignIn();
+  get('email-entry').focus();
+};
+get('login').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  void action(event.submitter, async () => {
+    await api('login', 'POST', {username: form.elements.username.value, password: form.elements.password.value});
+    form.elements.password.value = '';
+    history.replaceState(null, '', localPath(target, 'resume'));
+    params = new URLSearchParams(location.search);
+    await enter();
+  });
+};
+get('recheck').onclick = () => void action(get('recheck'), enter);
+get('viewer-devices').onclick = () => show('devices');
+get('logout').onclick = () => void action(get('logout'), async () => {
+  await api('logout', 'POST', {});
+  location.replace(localPath(target, 'signed-out'));
+});
+get('pair-device').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  void action(event.submitter, async () => {
+    await api('quick-connect', 'POST', {code: form.elements.code.value});
+    form.reset();
+    notice('Device approved. It can now sign in as your Arrchive account.');
+  });
+};
+for (const button of document.querySelectorAll('[data-copy]')) button.onclick = async () => {
+  const field = get(button.dataset.copy);
+  try {
+    await navigator.clipboard.writeText(field.value);
+    notice('Copied.');
+  } catch {
+    field.focus();
+    field.select();
+    notice('Select and copy the highlighted value.');
+  }
+};
+async function setStep(step) {
+  const from = screen === 'quality-panel' ? 'quality' : 'sources';
+  const changed = await api('onboarding', 'PUT', {from, step});
+  status.onboarding = changed.step;
+}
+let savingStep = false;
+function setupAction(button, run) {
+  if (savingStep || sourceRun || sourceState?.job?.running && screen === 'source-panel') return;
+  return action(button, async () => {
+    savingStep = true;
+    updateSourceControls();
+    try { await run(); }
+    finally { savingStep = false; updateSourceControls(); }
+  });
+}
+get('save-exit').onclick = () => void setupAction(get('save-exit'), async () => {
+  await setStep(screen === 'quality-panel' ? 'quality' : 'sources');
+  await api('logout', 'POST', {});
+  location.replace('/?signIn=paused');
+});
+for (const id of ['continue-sources', 'defer-sources']) get(id).onclick = () => void setupAction(get(id), async () => {
+  await setStep('quality');
+  show('quality-panel');
+});
+get('quality-back').onclick = () => void setupAction(get('quality-back'), async () => {
+  await setStep('sources');
+  show('source-panel');
+});
+get('quality-form').onchange = () => { qualityDirty = true; qualitySaved = false; };
+get('quality-form').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  void setupAction(event.submitter, async () => {
+    const quality = form.elements.quality.value;
+    get('quality').disabled = true;
+    try {
+      if (!qualitySaved) {
+        const saved = await api('quality', 'PUT', {quality, ...(target.settings ? {} : {onboardingStep: 'quality'})});
+        status.quality = saved.quality;
+        qualitySaved = true;
       }
-      button.textContent=title;button.dataset.addLabel=title;button.dataset.sourcePreset=preset;
-      button.addEventListener('click',async()=>{
-        submittingPreset=preset;
-        const controls=[...container.querySelectorAll('button')];
-        const previouslyDisabled=controls.map(control=>control.disabled);
-        for(const control of controls)control.disabled=true;
-        button.setAttribute('aria-busy','true');
-        button.textContent='Checking sources…';
-        try{await api('source-setup','POST',{preset});}
-        catch(error){notice(error.message);}
-        finally{
-          submittingPreset=null;
-          await sourceRefresh?.catch(()=>{});
-          await refreshSources().catch(error=>{
-            notice(error.message);
-            controls.forEach((control,index)=>{control.disabled=previouslyDisabled[index];});
-            button.setAttribute('aria-busy','false');
-            button.textContent='Try again';
-          });
-        }
-      });
-      const policy=document.createElement('small');policy.className='source-address-policy';policy.textContent='Tests one reviewed address per tracker. Alternate URLs and mirrors are not tried automatically. Existing sources are kept.';
-      const outcome=document.createElement('p');outcome.className='source-outcome';outcome.hidden=true;outcome.setAttribute('aria-live','polite');
-      badge.setAttribute('role','status');
-      section.append(heading,info,list,outcome,policy,button);container.append(section);
+    } finally {
+      get('quality').disabled = false;
     }
-  }
-  for(const section of container.querySelectorAll('[data-preset]')){
-    const preset=section.dataset.preset,job=state.jobs[preset];
-    const rows=[...section.querySelectorAll('[data-source]')];
-    let configured=0,unavailable=0;
-    for(const row of rows){
-      const result=job?.results.find(item=>item.id===row.dataset.source)?.status;
-      const passed=result==='added'||result==='already configured';
-      const installed=state.configured?.includes(row.dataset.source)??passed;
-      const missing=result&&!passed&&!['waiting','testing'].includes(result);
-      const kind=installed?(result==='added'?'added':'existing'):missing?'unavailable':job?.running?(result||'waiting'):'unchecked';
-      if(installed)configured++;
-      if(missing&&!installed)unavailable++;
-      const badge=row.querySelector('.source-badge'),reason=row.querySelector('.source-reason');
-      badge.dataset.status=kind;badge.textContent={added:'Added',existing:'Already configured',waiting:'Waiting',testing:'Testing',unavailable:'Not added',unchecked:'Not checked'}[kind];
-      reason.hidden=kind!=='unavailable';
-      reason.textContent=result==='definition unavailable'?'This tracker is missing from Prowlarr\u2019s current definitions.':result==='not added'?'Checks stopped before this tracker could be added.':'Connection or validation failed. Open Prowlarr for details.';
+    if (target.settings) {
+      location.assign(get('settings-back').href);
+      return;
     }
-    const complete=rows.length>0&&configured===rows.length;
-    const badge=section.querySelector('[data-group-status]'),button=section.querySelector('button');
-    const checking=job?.running||submittingPreset===preset;
-    button.disabled=Boolean(state.job?.running||submittingPreset||complete);
-    button.setAttribute('aria-busy',String(Boolean(checking)));
-    button.textContent=checking?'Checking sources…':complete?'All sources added':job?'Try again':configured?'Add remaining sources':button.dataset.addLabel;
-    badge.textContent=checking?'Checking sources…':job||configured?configured+' of '+rows.length+' configured':'Not checked';
-    badge.dataset.status=checking?'testing':unavailable?'unavailable':complete?'added':'waiting';
-    const outcome=section.querySelector('.source-outcome');
-    outcome.hidden=!job||job.sync==='waiting';
-    outcome.textContent=outcome.hidden?'':job.sync.startsWith('requested')?'Sync requested for Radarr and Sonarr.':job.sync==='requesting'?'Requesting movie and series sync…':'Application sync: '+job.sync+'.';
-  }
-  const job=state.job,encoded=JSON.stringify(job);
-  if(encoded!==lastSourceJob){
-    lastSourceJob=encoded;
-    if(job&&!job.running)setTimeout(()=>void updateStatus(),0);
-  }
-  if(job?.running)sourcePoll=setTimeout(()=>void refreshSources().catch(error=>notice(error.message)),1000);
-}
+    await setStep('complete');
+    openWatch();
+  });
+};
+get('theme-form').onchange = () => { themeDirty = true; };
+get('theme-form').onsubmit = event => {
+  event.preventDefault();
+  const choice = event.currentTarget.elements.theme;
+  void action(event.submitter, async () => {
+    const enabled = choice.checked;
+    choice.disabled = true;
+    try {
+      const saved = await api('jellyfin-theme', 'PUT', {enabled});
+      themeDirty = false;
+      notice(saved.warning || 'Appearance saved. Reload Jellyfin Web to see the change.', Boolean(saved.warning));
+    } finally { choice.disabled = false; }
+  });
+};
 
-void api('sign-in').then(options=>{
-  document.querySelector('#mos-sign-in').hidden=!options.mos;
-  document.querySelector('#mos-sign-in-help').hidden=!options.mos;
-  document.querySelector('#password-sign-in').open=!options.mos;
-  const target=new URLSearchParams(location.search).get('returnTo');
-  if(target)document.querySelector('#mos-sign-in').href='/auth/mos?returnTo='+encodeURIComponent(target);
-  if(new URLSearchParams(location.search).get('signIn')==='failed')notice('My Own Suite sign-in failed. Try again or sign in with your Arrchive email and password.');
-}).catch(()=>{});
+const groupLabels = {
+  selected: ['Selected public sources', 'Clearer provenance, fewer identified concerns. Mostly TV and anime, with limited movie coverage.'],
+  additional: ['Additional public sources', 'Broader coverage, with additional privacy, moderation or reputation concerns.']
+};
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function mountSources(sources) {
+  const container = get('source-presets');
+  if (container.querySelector('[data-preset]')) return;
+  for (const [preset, [title, description]] of Object.entries(groupLabels)) {
+    const group = element('div', '', 'source-group');
+    group.dataset.preset = preset;
+    const label = element('label', '', 'choice');
+    const box = element('input');
+    box.type = 'checkbox';
+    box.name = 'preset';
+    box.value = preset;
+    const descriptionBlock = element('span');
+    const progress = element('small', '', 'group-progress');
+    progress.setAttribute('aria-live', 'polite');
+    descriptionBlock.append(element('strong', title), element('small', description), progress);
+    label.append(box, descriptionBlock);
+    const details = element('details');
+    const rows = sources.filter(item => item.preset === preset);
+    details.append(element('summary', 'Review ' + rows.length + ' providers'));
+    const list = element('ul', '', 'source-list');
+    for (const source of rows) {
+      const row = element('li');
+      row.dataset.source = source.id;
+      row.append(element('strong', source.name, 'source-name'), element('span', '', 'source-badge'),
+        element('small', new URL(source.url).hostname), element('small', source.note), element('small', '', 'source-reason'));
+      list.append(row);
+    }
+    const policy = element('p', 'Checks one reviewed address per provider. Alternate URLs and mirrors are not tried automatically.');
+    const sync = element('p', '', 'sync');
+    const retry = element('button', 'Retry missing sources', 'quiet');
+    retry.type = 'button';
+    retry.hidden = true;
+    retry.onclick = () => void runSources([preset]);
+    details.append(policy, list, sync, retry);
+    group.append(label, details);
+    container.append(group);
+  }
+}
+function sourceError(error) {
+  if (error.name === 'AbortError' || screen !== 'source-panel') return;
+  get('source-recheck').hidden = false;
+  notice(error.message, true);
+}
+function pickPresets() {
+  return [...document.querySelectorAll('#source-presets input:checked')].map(box => box.value);
+}
+function updateSourceControls() {
+  const sourceBusy = Boolean(sourceRun || sourceState?.job?.running);
+  const busy = savingStep || sourceBusy;
+  get('source-submit').disabled = busy || !pickPresets().length;
+  get('source-submit').textContent = sourceBusy ? 'Checking sources…' : 'Check selected sources';
+  get('source-presets').disabled = busy;
+  for (const id of ['continue-sources', 'defer-sources']) get(id).disabled = busy;
+  get('save-exit').disabled = savingStep || screen === 'source-panel' && sourceBusy;
+}
+function renderSources(state) {
+  sourceState = state;
+  mountSources(state.sources);
+  get('source-recheck').hidden = true;
+  const labels = {added: 'Added', 'already configured': 'Already configured', waiting: 'Waiting', testing: 'Testing'};
+  for (const group of document.querySelectorAll('[data-preset]')) {
+    const preset = group.dataset.preset;
+    const job = state.jobs[preset];
+    if (job?.running) group.querySelector('details').open = true;
+    const rows = [...group.querySelectorAll('[data-source]')];
+    let configured = 0;
+    let failed = 0;
+    for (const row of rows) {
+      const id = row.dataset.source;
+      const result = job?.results.find(item => item.id === id)?.status;
+      const installed = state.configured?.includes(id) ?? ['added', 'already configured'].includes(result);
+      const missing = !installed && result && !['waiting', 'testing'].includes(result);
+      configured += Number(installed);
+      failed += Number(Boolean(missing));
+      const badge = row.querySelector('.source-badge');
+      badge.dataset.status = installed ? 'ready' : missing ? 'failed' : '';
+      badge.textContent = installed ? labels[result] || 'Already configured' :
+        missing ? 'Not added' : labels[result] || 'Not checked';
+      const reason = row.querySelector('.source-reason');
+      reason.hidden = !missing;
+      reason.textContent = result === 'definition unavailable' ? 'Prowlarr does not have the current provider definition.' :
+        result === 'not added' ? 'Checks stopped before this provider could be added.' : 'Connection or validation failed. Open Prowlarr for details.';
+    }
+    const progress = group.querySelector('.group-progress');
+    const progressText = job?.running ? 'Checking sources…' :
+      state.configured === null && !job ? 'Configured sources could not be checked' : configured + ' of ' + rows.length + ' configured';
+    if (progress.textContent !== progressText) progress.textContent = progressText;
+    const sync = group.querySelector('.sync');
+    sync.textContent = !job || job.sync === 'waiting' ? '' :
+      job.sync.startsWith('requested') ? 'Sync requested for Radarr and Sonarr.' :
+        job.sync === 'requesting' ? 'Requesting manager sync…' : 'Sync ' + job.sync + '.';
+    group.querySelector('button').hidden = !failed || !!job?.running;
+  }
+  updateSourceControls();
+}
+async function refreshSources() {
+  if (screen !== 'source-panel') return;
+  if (sourceRequest) return sourceRequest;
+  clearTimeout(sourceTimer);
+  const revision = sourceRevision;
+  sourceRequest = (async () => {
+    const state = await api('source-setup');
+    if (revision !== sourceRevision || screen !== 'source-panel') return;
+    const wasRunning = sourceState?.job?.running;
+    renderSources(state);
+    if (state.job?.running && !sourceRun) {
+      sourceTimer = setTimeout(() => void refreshSources().catch(sourceError), 1000);
+    }
+    if (wasRunning && !state.job?.running && !sourceRun) void refreshStatus();
+    return state;
+  })().finally(() => { sourceRequest = null; });
+  return sourceRequest;
+}
+function waitForSources(signal) {
+  return new Promise(resolve => {
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    const timer = setTimeout(finish, 1000);
+    signal.addEventListener('abort', finish, {once: true});
+  });
+}
+async function runSources(presets) {
+  if (!presets.length || sourceRun || sourceState?.job?.running || savingStep) return;
+  const run = new AbortController();
+  sourceRun = run;
+  const {signal} = run;
+  updateSourceControls();
+  notice();
+  try {
+    for (const preset of presets) {
+      if (signal.aborted) return;
+      const {job} = await api('source-setup', 'POST', {preset}, signal);
+      if (job.preset !== preset) throw Error('A different source group is being checked. Refresh source status and try again.');
+      let current = job;
+      while (current.running && !signal.aborted) {
+        await waitForSources(signal);
+        if (signal.aborted) return;
+        const state = await refreshSources();
+        current = state?.jobs[preset];
+        if (!current) throw Error('The previous check could not be confirmed. Refresh source status before retrying.');
+        if (state.job?.running && state.job.preset !== preset) throw Error('Another source group is being checked. Refresh source status and retry.');
+      }
+      const choice = document.querySelector('[data-preset="' + preset + '"] input');
+      choice.checked = false;
+    }
+    if (!signal.aborted) {
+      const incomplete = presets.some(preset => sourceState?.jobs[preset]?.results.some(row => !['added', 'already configured'].includes(row.status)));
+      notice(incomplete ? 'Some sources could not be added. Review the results, retry missing sources, or continue.' : 'Source checks finished. Review the results below.');
+      void refreshStatus();
+    }
+  } catch (error) {
+    sourceError(error);
+  } finally {
+    if (sourceRun === run) {
+      sourceRun = null;
+      updateSourceControls();
+    }
+  }
+}
+get('source-form').onchange = updateSourceControls;
+get('source-form').onsubmit = event => {
+  event.preventDefault();
+  void runSources(pickPresets());
+};
+get('source-recheck').onclick = () => void refreshSources().catch(sourceError);
+window.addEventListener('pagehide', stopSources);
+window.addEventListener('pageshow', event => {
+  if (event.persisted) {
+    navigating = false;
+    if (screen === 'opening') void enter();
+    else void refreshStatus();
+  }
+});
+window.addEventListener('focus', () => void refreshStatus());
+document.addEventListener('visibilitychange', () => void refreshStatus());
+setInterval(() => void refreshStatus(), 15000);
+void signInOptions;
+void enter();

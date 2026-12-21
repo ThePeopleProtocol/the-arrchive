@@ -2,6 +2,36 @@
 
 ## Current single-package prototype
 
+### Jellyfin-first interface (2026-12-21)
+
+- The catalog and all 35 Node tests passed with the local MOS 0.25.0 checkout.
+  The HP lab runs the MOS fork's `fix/staged-external-app-drive` commit
+  `7cffcf5f`. That fix preserves drive selection during a staged external app
+  install. Both Suite Manager and the app agent run that commit. The catalog
+  also passed against that exact checkout, while its runtime gate rejected
+  the nine-service package. Earlier native previews on the patched fork used
+  eight services. The new package was tested separately in Docker on the lab.
+- The isolated package passed account provisioning and repetition, administrator
+  and viewer authorization, all three quality choices, onboarding persistence
+  across hub restart, theme enable and disable with Discover preserved, and
+  the gateway and credential-log checks. Browser checks on that package covered
+  email sign-in, deferring sources, saving and resuming setup, handing off to
+  Jellyfin, opening Discover, editing settings and separate Arrchive sign-out.
+- On the pinned Jellyfin Server and Web 12.4.0 with Enhanced 12.19.0.0 and
+  OIDC Login 0.2.1.0, empty Movies and Series tiles used the new gradients,
+  kept keyboard navigation and fit two across at 375 px. A populated library
+  kept its uploaded artwork and played a generated fixture. Disable and
+  re-enable preserved user CSS and the Discover label.
+- The simulated browser preview also covered checked source groups, manager
+  save failure, settings renewal, household access and a leading-zero Quick
+  Connect code. Screenshots are in the ignored lab directory. Native MOS OIDC,
+  real tracker setup, end-to-end request acquisition and native TV pairing
+  were outside this run.
+- Jellyfin's global menu links and Enhanced's Dashboard configuration links
+  did not provide an owner account-menu or header action. Arrchive settings
+  remain accessible at `/?view=settings`. The client retains its native Home
+  rows, including Recently Added and Continue Watching when applicable.
+
 ### Native candidate and single-file archives (2026-12-18)
 
 The eight-service 0.4.3 candidate used the package at

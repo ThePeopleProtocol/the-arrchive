@@ -22,6 +22,32 @@ MOS generates separate keys for Radarr, Sonarr, Prowlarr, Seerr and qBittorrent.
 
 `arrchive-settings.json` holds the non-secret quality choice. The front page applies it through Seerr's supported APIs to both manager defaults; if application fails it tries to restore the previous defaults. Manager profile definitions are seeded once and existing definitions are preserved. No additional quality-profile service runs.
 
+On a new installation, `arrchive-onboarding.json` in the same configuration
+volume records the current setup step. Sources can be deferred. Quality is saved
+before setup completes. Save & exit ends the Arrchive session, and signing in
+again resumes the saved step. Existing installations with an account record
+start in the completed state when they first receive this update. Account
+changes preserve setup progress.
+
+After setup, the regular Arrchive URL opens Jellyfin. Use `/?view=settings`
+on the Arrchive host to manage sources, request quality, devices, and advanced
+tools. Manager deep links and the explicit settings destination survive Arrchive
+sign-in. Jellyfin and Seerr still manage their own sessions.
+
+## Jellyfin Web appearance
+
+The package applies its Home theme through Jellyfin Branding Custom CSS. It
+changes the missing-art placeholders for Movies and Series and keeps the
+library images, item links, and Enhanced Discover integration. Disable it in
+**Arrchive settings → Advanced tools → Arrchive theme for Jellyfin Web** and
+select **Save appearance**, then reload Jellyfin. This removes the marked theme
+block and preserves other Custom CSS and the Discover label.
+
+Jellyfin Web 12.4.0 with Enhanced 12.19.0.0 keeps its native Home rows. The
+supported configuration surfaces used here provide no administrator-only
+account link to Arrchive or personalized playback banner. Use the Arrchive
+settings URL directly.
+
 ## Archive extraction
 
 Unpackerr 1.1.1 runs as a background service on the package network. It uses the managers' existing machine keys and their supported torrent queue APIs; it does not watch arbitrary media folders. Both URL bases match the managers (`/movies`, `/series`). Manager-reported paths and configured fallback paths refer to `/data/downloads/torrents/{movies,tv}`. There is no public Unpackerr route or additional owner account to configure.

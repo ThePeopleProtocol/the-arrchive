@@ -10,6 +10,26 @@ class SetupError extends Error{constructor(kind,message,statusCode=null){super(m
 function read(name,fallback){try{return JSON.parse(fs.readFileSync(path.join(configRoot,name),'utf8'));}catch(error){if(error.code==='ENOENT')return fallback;throw error;}}
 function write(name,value){fs.mkdirSync(configRoot,{recursive:true});const target=path.join(configRoot,name);fs.writeFileSync(target+'.tmp',JSON.stringify(value)+'\n',{mode:0o600});fs.renameSync(target+'.tmp',target);}
 function settings(){return read('arrchive-settings.json',{quality:'balanced'});}
+const onboarding=require('./onboarding.cjs').createOnboarding({read,write,SetupError});
+const {syncBranding}=require('./jellyfin-theme.cjs');
+let brandingWarning;
+async function configureBranding(){
+  let warning;
+  try{
+    const enabled=settings().themeEnabled!==false;
+    const theme=fs.readFileSync(path.join(__dirname,'jellyfin-theme.css'),'utf8');
+    ({warning}=await syncBranding({request,theme,enabled,discoveryCss:key('seerr')?discoveryNavCss:null}));
+  }catch{warning='Jellyfin appearance could not be applied. Arrchive will retry.';}
+  if(warning&&warning!==brandingWarning)console.warn(warning);
+  brandingWarning=warning;
+  return warning;
+}
+async function changeTheme(enabled){
+  if(typeof enabled!=='boolean')throw new SetupError('failed','Choose whether to enable the Jellyfin theme.',400);
+  requireWritableConfiguration();
+  write('arrchive-settings.json',{...settings(),themeEnabled:enabled});
+  return {enabled,warning:await configureBranding()};
+}
 function key(service){return process.env[service.toUpperCase()+'_KEY'];}
 function mediaStorageAvailable(){
   try{fs.accessSync('/data',fs.constants.R_OK|fs.constants.X_OK);fs.readdirSync('/data');return true;}catch{return false;}
@@ -183,7 +203,6 @@ const discoveryNavCss=`/* Arrchive discovery navigation */
   #je-native-tab-link-recommendations::after { content: "Discover"; }
 }`;
 let enhancedConfigurationWarning=false;
-let discoveryNavConfigured=false;
 async function configureJellyfinDiscovery(){
   const seerrKey=key('seerr');
   if(!seerrKey)return;
@@ -218,15 +237,6 @@ async function configureJellyfinDiscovery(){
       await request('jellyfin',enhancedConfigRoute,{method:'POST',data:{...current,...desired}});
     }
     if(!configuredScan)write('arrchive-seerr-scan.json',true);
-    if(!discoveryNavConfigured){
-      const brandingRoute='/System/Configuration/branding';
-      const branding=await request('jellyfin',brandingRoute);
-      const customCss=branding.CustomCss||'';
-      if(!customCss.includes(discoveryNavCss)){
-        await request('jellyfin',brandingRoute,{method:'POST',data:{...branding,CustomCss:[customCss,discoveryNavCss].filter(Boolean).join('\n\n')}});
-      }
-      discoveryNavConfigured=true;
-    }
     enhancedConfigurationWarning=false;
   }catch{
     if(!enhancedConfigurationWarning)console.warn('Jellyfin discovery configuration is pending. Arrchive will retry.');
@@ -236,6 +246,7 @@ async function configureJellyfinDiscovery(){
 async function reconcile(){
   if(!read('arrchive-account.json',null))return;
   await configureJellyfinDiscovery();
+  await configureBranding();
   await configureImportNotifications();
   if(process.env.MOS_OIDC_SUBJECT)await oidcOwner();
   await configureOidc();
@@ -246,6 +257,7 @@ async function provision(account){
   if(!mediaStorageAvailable())throw new SetupError('failed','The selected media folder cannot be read. Check the drive and its permissions in MOS before retrying setup.');
   requireWritableConfiguration();
   await waitReady();
+  onboarding.initialize();
   // The account helper runs in a separate process. Persist revocation before
   // changing any credential, including when a later integration step fails.
   const authState={epoch:crypto.randomBytes(32).toString('hex'),resetPending:true};
@@ -257,6 +269,7 @@ async function provision(account){
     catch(error){if(attempt>=30)throw error;await new Promise(resolve=>setTimeout(resolve,2000));}
   }
   await configureJellyfinDiscovery();
+  await configureBranding();
   write('arrchive-account.json',{...read('arrchive-account.json',{}),username:account.username,userId});
   write('arrchive-auth-state.json',{...authState,resetPending:false});
   await configureOidc();
@@ -268,4 +281,4 @@ async function changeQuality(quality){
   try{await managerConnections(quality);write('arrchive-settings.json',{...before,quality});}
   catch(error){try{await managerConnections(before.quality);}catch{throw new SetupError('not-ready','Quality could not be saved or restored. Check the manager connections before requesting media.');}throw error;}
 }
-module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,presets,mediaStorageAvailable,oidcOwner,configureOidc};
+module.exports={SetupError,endpoints,settings,read,request,waitReady,provision,reconcile,login,publicUrls,changeQuality,changeTheme,presets,mediaStorageAvailable,oidcOwner,configureOidc,onboarding};

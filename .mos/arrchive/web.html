@@ -1,19 +1,153 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Arrchive</title><link rel="stylesheet" href="/web.css"><script src="/web.js" defer></script></head>
-<body><main><header><span class="brand">THE ARRCHIVE</span><h1>Your personal streaming system</h1><p>Watch your library, discover something new, and make it yours.</p></header>
-<p id="message" role="status" hidden></p>
-<nav aria-label="Your streaming system">
-<a id="watch" class="watch-tile"><img src="/brand/jellyfin.svg" alt="" width="64" height="64"><span>Powered by Jellyfin</span><h2>Movie night starts here.</h2><p>Open your library, pick up a series, or revisit a favourite.</p><strong>Watch &rarr;</strong><small>Use your Arrchive email and password. Jellyfin has its own session.</small></a>
-<a id="requests" class="requests-tile"><img src="/brand/seerr.svg" alt="" width="64" height="64"><span>Powered by Seerr</span><h2>Find your next favourite.</h2><p>Discover films and series, then request them for your library.</p><strong>Discover &amp; request &rarr;</strong><small>Use your Arrchive email and password. Seerr has its own session.</small></a>
-</nav>
-<section id="sign-in"><h2>Arrchive settings</h2><p>Sign in to manage request quality and download sources.</p><a id="mos-sign-in" class="button" href="/auth/mos" hidden>Sign in with My Own Suite</a><p id="mos-sign-in-help" hidden>You can also sign in with the email and password you set for Arrchive.</p><details id="password-sign-in" open><summary>Sign in with email and password</summary><form id="login"><label>Email<input name="username" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form></details></section>
-<div id="content" hidden>
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Arrchive</title>
+  <link rel="stylesheet" href="/web.css">
+  <script src="/navigation.js" defer></script>
+  <script src="/web.js" defer></script>
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="/"><img src="/brand/arrchive.svg" alt="" width="33" height="33">The Arrchive</a></header>
+  <main id="main" class="welcome">
+    <p id="message" class="notice" role="status" hidden></p>
+    <section id="sign-in">
+      <h1 id="welcome-title" tabindex="-1">Welcome</h1>
+      <p class="lead" id="welcome-description">Sign in to set up your media library.</p>
+      <div class="actions">
+        <a id="mos-sign-in" class="button" href="/auth/mos" hidden>Sign in with My Own Suite</a>
+        <button id="email-entry" class="button quiet" type="button" hidden>Sign in with email</button>
+      </div>
+      <div id="password-sign-in" hidden>
+        <button id="sign-in-back" class="text-button" type="button" hidden>← Back</button>
+        <form id="login">
+          <label>Email<input name="username" type="email" autocomplete="username" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button type="submit">Sign in</button>
+        </form>
+      </div>
+      <div class="viewer-entry"><span>Already have a Jellyfin account?</span><a id="watch" class="text-button">Open Jellyfin →</a></div>
+      <noscript><p>Enable JavaScript to sign in or change Arrchive settings. <a id="requests" class="text-button">Open Seerr</a></p></noscript>
+    </section>
 
-<section data-admin><h2>Quality for new requests</h2><p>Choose once for movies and series. Existing titles keep their assigned profiles.</p><form id="quality-form"><label>Request quality<select id="quality" aria-label="Request quality"><option value="saver">Storage saver (720p)</option><option value="balanced">Balanced (1080p)</option><option value="bluray">Blu-ray (1080p)</option></select></label><button>Save quality</button></form><small>New managed profiles have automatic upgrades off. These presets do not configure language, HDR, codecs or 4K routing.</small></section>
-<section data-admin><h2>Your download sources</h2><p id="sources-status">Checking configured sources…</p><p>No sources, memberships or media are bundled. Add only sources you are authorised to use.</p><div id="source-presets"></div><p><small>Sources may contain copyrighted material. Public availability does not grant permission to download or share it. Understand the copyright laws applicable to you and only download and share material you are authorised to use. Connection tests do not guarantee file safety.</small></p><a id="sources" class="button"><img class="service-logo" src="/brand/prowlarr.svg" alt="" width="26" height="26">Add individual sources manually, including private sources</a><p><small>Opens Prowlarr to manage sources and membership credentials. No automatic preset includes private sources.</small></p></section>
-<details id="devices"><summary>Connect a TV or another device</summary><p>Use these details in your client. Use the password you set for Arrchive.</p>
-<div class="device-grid"><div><h3>Watch with Jellyfin</h3><label>Server address<input id="watch-address" readonly></label><button type="button" class="quiet" data-copy="watch-address">Copy server address</button><small>On supported TVs, Quick Connect lets you approve a code from an already signed-in Jellyfin client.</small></div>
-<div><h3>Requests with a Seerr-compatible client</h3><label>Seerr address<input id="requests-address" readonly></label><button type="button" class="quiet" data-copy="requests-address">Copy Seerr address</button><small>Client availability varies. Choose Jellyfin sign-in if your client asks for an account type. A Seerr API key is an administrator secret, not your password.</small></div></div>
-<label>Username / email<input id="device-username" readonly></label><button type="button" class="quiet" data-copy="device-username">Copy username</button><form id="pair-device"><label>Quick Connect code<input name="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="123456" required></label><button>Approve device</button></form><small>Approve only a code shown on your own device. It will sign in as your Arrchive account.</small><p class="device-note">Use your Arrchive password for both. Seerr has a separate session: changing the password in MOS does not sign it out on existing devices.</p></details>
-<details data-admin><summary>Advanced service settings</summary><p>Your Arrchive sign-in also opens Radarr, Sonarr, Prowlarr and qBittorrent.</p><div class="links"><a id="movies"><img class="service-logo" src="/brand/radarr.svg" alt="" width="30" height="30">Movies · Radarr</a><a id="series"><img class="service-logo" src="/brand/sonarr.svg" alt="" width="30" height="30">Series · Sonarr</a><a id="downloads"><img class="service-logo" src="/brand/qbittorrent.svg" alt="" width="30" height="30">Downloads · qBittorrent</a></div><p id="services-status"></p></details>
-<footer><p>MOS configuration backups do not include your media files. Keep another copy of anything you cannot replace.</p><button id="logout" class="quiet">Sign out</button></footer></div></main></body></html>
+    <section id="recovery" hidden>
+      <a id="recovery-settings" class="text-button" href="/?view=settings" hidden>Arrchive settings →</a>
+      <h1 id="recovery-title" tabindex="-1">Arrchive is unavailable</h1>
+      <p class="lead" id="recovery-description"></p>
+      <button id="recheck" type="button">Check again</button>
+    </section>
+    <section id="opening" hidden>
+      <h1 tabindex="-1">Opening Jellyfin…</h1>
+      <p class="lead">Continue to your library.</p>
+      <a class="button" data-watch>Open Jellyfin</a>
+    </section>
+
+    <div id="content" hidden>
+      <div class="setup-chrome" hidden>
+        <div class="step"><span id="step-label"></span><button id="save-exit" class="text-button" type="button">Save &amp; exit</button></div>
+        <progress id="setup-progress" max="2" value="1" aria-label="Setup progress"></progress>
+      </div>
+      <a id="settings-back" class="text-button back" href="/?view=settings" hidden>← Arrchive settings</a>
+
+      <section id="settings" hidden>
+        <a class="text-button back" data-watch>← Back to Jellyfin</a>
+        <h1 tabindex="-1">Arrchive settings</h1>
+        <p class="lead">Manage how your library gets new movies and series.</p>
+        <h2 class="eyebrow">Everyday</h2>
+        <div class="list">
+          <a class="list-row" href="/?view=settings&amp;section=sources"><span><strong>Download sources</strong><small id="settings-sources"></small></span><span aria-hidden="true">→</span></a>
+          <a class="list-row" href="/?view=settings&amp;section=quality"><span><strong>Request quality</strong><small id="settings-quality"></small></span><span aria-hidden="true">→</span></a>
+        </div>
+        <h2 class="eyebrow">More</h2>
+        <div class="list">
+          <a class="list-row" href="/?view=settings&amp;section=devices"><span><strong>Devices</strong><small>Server addresses and Quick Connect</small></span><span aria-hidden="true">→</span></a>
+          <a class="list-row" href="/?view=settings&amp;section=tools"><span><strong>Advanced tools</strong><small>Seerr, download managers and Jellyfin appearance</small></span><span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section id="source-panel" hidden>
+        <h1 tabindex="-1">Download sources</h1>
+        <p class="lead">Choose which groups to test. Arrchive adds reachable sources and keeps existing settings.</p>
+        <p id="sources-status" class="notice" aria-live="polite"></p>
+        <form id="source-form">
+          <fieldset id="source-presets"><legend class="sr-only">Source groups</legend></fieldset>
+          <p><small>No sources, memberships or media are bundled. Only download or share material you are authorised to use. Connection tests do not guarantee file safety.</small></p>
+          <div class="actions-bar">
+            <button id="source-submit" type="submit" disabled>Check selected sources</button>
+            <button id="source-recheck" type="button" class="quiet" hidden>Refresh source status</button>
+          </div>
+        </form>
+        <a id="sources" class="button quiet manual"><img src="/brand/prowlarr.svg" alt="" width="22" height="22">Add sources manually in Prowlarr</a>
+        <p><small>Manage private sources and credentials in Prowlarr. Existing files can still play if sources are unavailable.</small></p>
+        <div id="sources-next" class="actions-bar step-footer" hidden>
+          <button id="defer-sources" class="text-button" type="button">Set up later</button>
+          <button id="continue-sources" type="button">Continue</button>
+        </div>
+      </section>
+
+      <section id="quality-panel" hidden>
+        <h1 tabindex="-1">Request quality</h1>
+        <p class="lead">Choose the default for new movie and series requests. Existing titles keep their assigned profiles.</p>
+        <form id="quality-form">
+          <fieldset id="quality"><legend class="sr-only">Request quality</legend>
+            <label class="choice quality"><span><strong>Storage saver · 720p</strong><small>Smaller files and less storage</small></span><input name="quality" type="radio" value="saver" required></label>
+            <label class="choice quality"><span><strong>Balanced · 1080p</strong><small>A balance of picture quality and file size</small></span><input name="quality" type="radio" value="balanced" required></label>
+            <label class="choice quality"><span><strong>Blu-ray · 1080p</strong><small>Higher bitrate and more storage</small></span><input name="quality" type="radio" value="bluray" required></label>
+          </fieldset>
+          <div class="actions-bar step-footer">
+            <button id="quality-back" class="text-button" type="button" hidden>← Back</button>
+            <button id="quality-submit" type="submit">Save quality</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="viewer" hidden>
+        <h1 tabindex="-1">Open your library</h1>
+        <p class="lead">Use your household account to sign in to Jellyfin.</p>
+        <a class="button" data-watch>Open Jellyfin</a>
+        <button id="viewer-devices" class="text-button" type="button">Connect a device</button>
+      </section>
+
+      <section id="devices" hidden>
+        <h1 tabindex="-1">Devices</h1>
+        <p class="lead">Use these details in your client and sign in with your Arrchive credentials.</p>
+        <div class="list">
+          <div class="device-row"><label>Jellyfin server address<input id="watch-address" readonly></label><button type="button" class="quiet" data-copy="watch-address">Copy server address</button></div>
+          <div class="device-row"><label>Seerr address<input id="requests-address" readonly></label><button type="button" class="quiet" data-copy="requests-address">Copy Seerr address</button></div>
+          <div class="device-row"><label>Username / email<input id="device-username" readonly></label><button type="button" class="quiet" data-copy="device-username">Copy username</button></div>
+        </div>
+        <a id="viewer-back" class="text-button" data-watch hidden>← Back to Jellyfin</a>
+        <form id="pair-device">
+          <label>Quick Connect code<input name="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>
+          <button type="submit">Approve device</button>
+        </form>
+        <p><small>Approve only a code shown on your own device. It will sign in as your Arrchive account.</small></p>
+        <p><small>Seerr has a separate session. Changing your password in MOS does not sign it out on existing devices.</small></p>
+      </section>
+
+      <section id="tools" hidden>
+        <h1 tabindex="-1">Advanced tools</h1>
+        <p class="lead">Manage requests, sources and downloads in their own applications.</p>
+        <div class="list">
+          <a id="requests-tool" class="list-row"><img src="/brand/seerr.svg" alt="" width="26" height="26"><strong>Seerr</strong><span aria-hidden="true">→</span></a>
+          <a id="movies" class="list-row"><img src="/brand/radarr.svg" alt="" width="26" height="26"><strong>Radarr</strong><span aria-hidden="true">→</span></a>
+          <a id="series" class="list-row"><img src="/brand/sonarr.svg" alt="" width="26" height="26"><strong>Sonarr</strong><span aria-hidden="true">→</span></a>
+          <a id="sources-tool" class="list-row"><img src="/brand/prowlarr.svg" alt="" width="26" height="26"><strong>Prowlarr</strong><span aria-hidden="true">→</span></a>
+          <a id="downloads" class="list-row"><img src="/brand/qbittorrent.svg" alt="" width="26" height="26"><strong>qBittorrent</strong><span aria-hidden="true">→</span></a>
+        </div>
+        <p id="services-status"></p>
+        <form id="theme-form">
+          <label class="choice"><input name="theme" type="checkbox"><span><strong>Arrchive theme for Jellyfin Web</strong><small>Keep your other Jellyfin branding and Custom CSS.</small></span></label>
+          <button type="submit">Save appearance</button>
+        </form>
+      </section>
+
+      <footer id="session-footer" hidden>
+        <button id="logout" class="text-button" type="button">Sign out of Arrchive</button>
+        <small>Jellyfin and Seerr have separate sessions.</small>
+      </footer>
+    </div>
+  </main>
+</body>
+</html>

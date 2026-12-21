@@ -2,8 +2,9 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {returnPath,authorizeSession,authorizeAdministrator}=require('../.mos/arrchive/admin-session.cjs');
 
-test('a sign-in return destination stays inside the three administrator interfaces',()=>{
+test('a sign-in return destination stays inside the administrator interfaces',()=>{
   assert.equal(returnPath('/sources/settings/indexers?tab=all'),'/sources/settings/indexers?tab=all');
+  assert.equal(returnPath('/downloads/'),'/downloads/');
   for(const path of ['//evil.example/sources','https://evil.example/sources','/sources/../../api/quality','/sources\\evil','/sources/%2f..','/movies%2fapi','/series\r\nLocation: https://evil.example','/sources-other/','/watch/'])assert.equal(returnPath(path),null,path);
 });
 

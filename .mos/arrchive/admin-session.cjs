@@ -1,10 +1,4 @@
-function returnPath(value){
-  if(typeof value!=='string'||value.length>4096||!value.startsWith('/')||value.startsWith('//')||/[\\\r\n]/.test(value))return null;
-  const parsed=new URL(value,'http://project.invalid');
-  if(!/^\/(sources|movies|series|downloads)(?:\/|$)/.test(parsed.pathname))return null;
-  if(/%(?:2f|5c|00)/i.test(parsed.pathname))return null;
-  return parsed.pathname+parsed.search;
-}
+const {returnPath}=require('./navigation.js');
 async function authorizeSession(signedIn,verify,now=Date.now()){
   if(!signedIn||signedIn.expires<=now)return 401;
   if(!signedIn.verifiedUntil||signedIn.verifiedUntil<=now){
@@ -23,4 +17,12 @@ async function authorizeAdministrator(signedIn,verify,now=Date.now()){
   const status=await authorizeSession(signedIn,verify,now);
   return status===200&&!signedIn.administrator?403:status;
 }
-module.exports={returnPath,authorizeSession,authorizeAdministrator};
+async function queueAdministratorWrite({getSession,authorize,exclusive},write){
+  const access=await authorize(getSession());
+  if(access!==200)return {status:access};
+  return exclusive(async()=>{
+    const status=await authorize(getSession());
+    return status===200?{status,...await write()}:{status};
+  });
+}
+module.exports={returnPath,authorizeSession,authorizeAdministrator,queueAdministratorWrite};

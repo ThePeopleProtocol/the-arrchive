@@ -22,3 +22,10 @@ test('unsolicited callbacks fail before discovery or code exchange',async()=>{
   assert.match(oidc.clearCookie(),/HttpOnly; Secure; SameSite=Lax/);
   assert.match(oidc.clearCookie(),/Max-Age=0/);
 });
+test('failed MOS starts retain validated settings intent for password fallback',()=>{
+  const request={headers:{}};
+  const failed=new URL('https://project.test/auth/mos?view=settings&section=quality&tab=discover&returnTo=//foreign.test');
+  assert.equal(oidc.failurePath(request,failed),'/?view=settings&section=quality&tab=discover&signIn=failed');
+  const unsolicited=new URL('https://project.test/auth/mos/callback?view=settings&returnTo=%2Fsources%2F');
+  assert.equal(oidc.failurePath(request,unsolicited),'/?signIn=failed');
+});
