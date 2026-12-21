@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {sources,createSetup}=require('../../.mos/arrchive/source-setup.cjs');
-const container='mos-app-x-4101dcd2-arrchive-prowlarr';
+const {packageId}=require('./lab_target.cjs');
+const container='mos-app-'+packageId()+'-prowlarr';
 const info=JSON.parse(execFileSync('docker',['inspect',container]))[0];
 const env=Object.fromEntries(info.Config.Env.map(value=>{const p=value.indexOf('=');return [value.slice(0,p),value.slice(p+1)];}));
 const ip=Object.values(info.NetworkSettings.Networks)[0].IPAddress;

@@ -1,16 +1,18 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util');
-const {chromium,expect}=require(path.join(process.env.MOS_SOURCE_ROOT,'node_modules/@playwright/test'));
+const target=require('./lab_target.cjs');
+const packageId=target.packageId(),browserArgs=target.browserArgs();
+const {source,ssh,args:sshArgs}=target.sshTarget();
+const base=target.required('LAB_PROJECT_URL'),origin=new URL(base).origin;
+const {chromium,expect}=require(path.join(target.required('MOS_SOURCE_ROOT'),'node_modules/@playwright/test'));
 const run=promisify(execFile);
-const base=process.env.LAB_PROJECT_URL,origin=new URL(base).origin;
-const address=process.env.MOS_LAB_ADDRESS||'192.168.30.12';
-const ssh=process.env.MOS_LAB_SSH||'C:/Windows/System32/OpenSSH/ssh.exe';
-const sshArgs=['-i',process.env.MOS_LAB_SSH_KEY,'-o','UserKnownHostsFile='+process.env.MOS_LAB_KNOWN_HOSTS,'-o','StrictHostKeyChecking=yes','-o','BatchMode=yes','mos@'+address];
-const helper='sudo env ARRCHIVE_NATIVE_SINGLE_PACKAGE=x-4101dcd2-arrchive node /home/mos/project-package-validation/tests/lab/session_identities.cjs ';
+const helper=path.posix.join(source,'tests/lab/session_identities.cjs');
+const hubContainer='mos-app-'+packageId+'-arrchive';
 let identities,browser;
 function remote(action,payload){
   return new Promise((resolve,reject)=>{
-    const child=require('node:child_process').spawn(ssh,[...sshArgs,helper+action],{stdio:['pipe','pipe','pipe']});let stdout='';
+    const command=target.remoteCommand('sudo','env','ARRCHIVE_NATIVE_SINGLE_PACKAGE='+packageId,'node',helper,action);
+    const child=require('node:child_process').spawn(ssh,[...sshArgs,command],{stdio:['pipe','pipe','pipe']});let stdout='';
     child.stdout.on('data',data=>{stdout+=data;});child.stderr.resume();child.on('error',reject);child.on('close',code=>code===0?resolve(stdout):reject(Error('Temporary identity action failed')));child.stdin.end(payload?JSON.stringify(payload):'');
   });
 }
@@ -23,7 +25,7 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
 (async()=>{
   try{
     identities=JSON.parse(await remote('create'));
-    browser=await chromium.launch({headless:true,args:['--host-resolver-rules=MAP *.local.myownsuite.org '+address]});
+    browser=await chromium.launch({headless:true,args:browserArgs});
     const anonymous=await browser.newContext();
     for(const [prefix,id,version]of paths){
       const page=await anonymous.request.get(origin+'/'+prefix+'/',{maxRedirects:0,headers:{Accept:'text/html'}});assert.equal(page.status(),302);
@@ -111,16 +113,17 @@ const paths=[['sources','prowlarr',1],['movies','radarr',3],['series','sonarr',3
     await renewed.close();console.log('ROLE_REVOCATION_AND_SHARED_LOGOUT_PASSED');
     assert.deepEqual(errors,[],'Native interface JavaScript errors');
     const final=await browser.newContext();await signIn(final,identities.admin);assert.equal((await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),200);
-    await run(ssh,[...sshArgs,'sudo docker stop mos-app-x-4101dcd2-arrchive-arrchive']);
+    await run(ssh,[...sshArgs,target.remoteCommand('sudo','docker','stop',hubContainer)]);
     try{assert.notEqual((await final.request.get(origin+'/sources/api/v1/system/status',{headers,timeout:20000})).status(),200);}
-    finally{await run(ssh,[...sshArgs,'sudo docker start mos-app-x-4101dcd2-arrchive-arrchive']);}
+    finally{await run(ssh,[...sshArgs,target.remoteCommand('sudo','docker','start',hubContainer)]);}
     await expect.poll(async()=>(await final.request.get(origin+'/sources/api/v1/system/status',{headers})).status(),{timeout:30000}).toBe(401);
     await final.close();console.log('AUTHENTICATION_SERVICE_OUTAGE_AND_RESTART_FAIL_CLOSED');
     for(const who of [identities.admin,identities.viewer,{password:identities.viewer.oldPassword}]){
       await new Promise((resolve,reject)=>{
-        const child=require('node:child_process').spawn(ssh,[...sshArgs,'sudo python3 /home/mos/shared-session-native-credentials.py'],{stdio:['pipe','pipe','pipe']});let stdout='';
+        const command=target.remoteCommand('sudo','python3',path.posix.join(source,'tests/lab/native_credentials.py'));
+        const child=require('node:child_process').spawn(ssh,[...sshArgs,command],{stdio:['pipe','pipe','pipe']});let stdout='';
         child.stdout.on('data',data=>{stdout+=data;});child.stderr.resume();child.on('error',reject);child.on('close',code=>{if(code)reject(Error('Native credential scan failed'));else{console.log('CREDENTIAL_SCAN '+stdout.trim());resolve();}});
-        child.stdin.end(JSON.stringify({password:who.password,singlePackage:'x-4101dcd2-arrchive'}));
+        child.stdin.end(JSON.stringify({password:who.password,singlePackage:packageId}));
       });
     }
   }finally{

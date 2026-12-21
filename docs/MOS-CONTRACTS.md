@@ -6,7 +6,7 @@ Baseline inspected on 2026-12-04: installed MOS 0.24.0, source commit `6ca05f64e
 
 ## Private prototype status
 
-The private MOS fork now implements shared-storage grants, measured storage suitability, and coordinated pack setup. The modified platform is deployed on the disposable HP lab as a private 0.25.0 development build. Its pack contract combines this repository's five community recipes with core Jellyfin and ten declared connections. These capabilities are not available in released MOS 0.24.0.
+The prototype MOS 0.25.0 development build implemented shared-storage grants, measured storage suitability, and coordinated pack setup. Its pack contract combines this repository's five community recipes with core Jellyfin and ten declared connections. Released MOS 0.24.0 lacks these capabilities.
 
 The storage foundation has passed real NTFS grants, revocation, independent updates, provider removal, reboot, drive reattachment, and native configuration backup/restore drills. All six real applications have also passed account and API integration checks, native movie and television request-to-browser-playback checks, browser-led installation with downloads deferred and added later, and same-server configuration recovery with a working post-restore television workflow. See [the validation record](VALIDATION.md) for precise scope; basic request-quality presets are available, while administration-route isolation and advanced language, HDR and 4K preferences remain gaps. The upstream PR remains deferred.
 
@@ -71,7 +71,7 @@ The inspected native route contract declares public HTTPS entry points with a ho
 
 - Keep every upstream app an independent MOS package.
 - Reuse MOS capability exports, integration slots, scoped secret grants and MOS-managed network connections for app relationships.
-- Keep lab credentials, SSH material and GitHub authentication outside tracked files.
+- Keep personal hostnames, network addresses, machine paths, device or installation identifiers, credentials, SSH material and private logs outside tracked files. Use environment variables for test targets and synthetic values in examples.
 - Do not mount other packages' data by host path, join arbitrary Docker networks, mount the Docker socket, edit MOS's database, forge official trust, or ship a separate privileged installer.
 - Do not use manual API-key copying or six separate setup guides as the finished product.
 - Do not publish a monolithic six-service package as a substitute for coordinated independent apps.

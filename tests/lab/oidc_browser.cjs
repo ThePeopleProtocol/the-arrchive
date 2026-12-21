@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),path=require('node:path'),crypto=require('node:crypto');
-const {chromium,expect}=require(path.join(process.env.MOS_SOURCE_ROOT,'node_modules/@playwright/test'));
-const home=process.env.LAB_SUITE_URL,project=process.env.LAB_PROJECT_URL;
-assert(home&&project);
+const target=require('./lab_target.cjs');
+const packageId=target.packageId(),args=target.browserArgs();
+const home=target.required('LAB_SUITE_URL'),project=target.required('LAB_PROJECT_URL');
+const {chromium,expect}=require(path.join(target.required('MOS_SOURCE_ROOT'),'node_modules/@playwright/test'));
 const homeOrigin=new URL(home).origin,origin=new URL(project).origin;
-const packageId='x-4101dcd2-arrchive';
 let browser,password,clientToken;
 async function waitReady(context){
   await expect.poll(async()=>{try{return (await context.request.get(origin+'/health')).status();}catch{return 0;}},{timeout:180000}).toBe(200);
@@ -34,7 +34,7 @@ async function ssoLogin(context){
   const input=require('node:readline').createInterface({input:process.stdin,terminal:false});
   for await(const line of input){password=JSON.parse(line).password;break;}input.close();assert(typeof password==='string'&&password.length>=20);
   try{
-    browser=await chromium.launch({headless:true,args:['--host-resolver-rules=MAP *.local.myownsuite.org '+(process.env.MOS_LAB_ADDRESS||'192.168.30.12')]});
+    browser=await chromium.launch({headless:true,args});
     const control=await browser.newContext();await mosLogin(control);await waitReady(control);
     const off=await control.request.get(homeOrigin+'/suite-manager/api/apps/packages/'+packageId+'/sign-in');
     if(process.env.LAB_OIDC_RESUME!=='1'){

@@ -1,5 +1,10 @@
 # Disposable lab checks
 
+Use your own disposable target. Keep connection settings in the local
+environment and screenshots, logs and other private artifacts in an ignored
+directory such as `.lab/`. Record test conditions and results without
+publishing network addresses, machine paths, installation IDs or credentials.
+
 ## Current single-package prototype
 
 Run `npm run check` with `MOS_SOURCE_ROOT` and `MOS_PLATFORM_VERSION` set
@@ -43,13 +48,40 @@ This is not a native MOS installation check. MOS staging implements the intra-ap
 
 `native_candidate.cjs` stages a locally committed package for development on the disposable MOS lab without publishing it. Run it as the Suite Manager service user (the owner of `/var/lib/mos/suite-manager`), with `MOS_SOURCE_ROOT` and `ARRCHIVE_SOURCE_ROOT` set explicitly. It uses MOS's external-candidate validation, confined candidate directory and immutable snapshot service. The ordinary MOS install job must then receive the selected drive and account password. This harness replaces the network-download step for an unpublished commit; it is not a production importer, and the recorded revision may not exist on GitHub yet. It refuses a dirty package or an existing installed instance.
 
-`single_package_browser.cjs` runs that isolated workflow over SSH and adds Chromium checks of the real front page, quality saving, mobile overflow and imported-video playback. Set `MOS_SOURCE_ROOT`, `MOS_LAB_ADDRESS`, `MOS_LAB_SSH_KEY` and `MOS_LAB_KNOWN_HOSTS`; it expects the source staged at `/home/mos/arrchive-single-source`. Its generated app password stays in memory and travels to the remote test only on stdin. The harness briefly serves the hub and player through private-network test proxies, waits for the browser result and removes its resources afterward. This is browser qualification of the container prototype, not native MOS routes or installation.
+For SSH-driven browser checks, set `MOS_SOURCE_ROOT` to the local MOS checkout.
+Set `MOS_LAB_ADDRESS`, `MOS_LAB_SSH_USER`, `MOS_LAB_SSH_KEY`, and
+`MOS_LAB_KNOWN_HOSTS` for your disposable SSH target. Stage this repository
+on that target and set `MOS_LAB_SOURCE_ROOT` to its absolute Linux path.
+`MOS_LAB_SSH` optionally selects an SSH executable. The default is `ssh` on
+your PATH. The remote account must be able to run the test commands with sudo.
+
+`single_package_browser.cjs` runs the isolated workflow over SSH and adds
+Chromium checks for the front page, quality saving, mobile overflow and
+imported-video playback. Use the target's private IPv4 address. The generated
+app password is sent on stdin. The fixture briefly serves test proxies on the
+target's private network and cleans them up afterward.
+
+`oidc_browser.cjs` tests owner sign-in and Jellyfin OIDC on a disposable native
+installation. Set `MOS_SOURCE_ROOT`, `LAB_SUITE_URL`, `LAB_PROJECT_URL`,
+`LAB_OWNER_EMAIL`, `LAB_OWNER_PASSWORD`, and `ARRCHIVE_NATIVE_SINGLE_PACKAGE`
+to the test values. Supply the generated Arrchive account password as a JSON
+object with a `password` field on stdin.
+
+Both native browser harnesses use normal DNS by default. To map fixture hosts
+to a test IPv4 address, set `MOS_LAB_DNS_SUFFIX` to their common DNS suffix and
+`MOS_LAB_ADDRESS` to that address. Use valid HTTPS certificates for the fixture
+hostnames.
 
 For an already installed single package, `native_workflow.cjs` accepts `ARRCHIVE_NATIVE_SINGLE_PACKAGE=<namespaced-id>` instead of the legacy package map. It verifies each service against the installed package digest and uses its machine keys in memory. Keep `MOS_SOURCE_ROOT`, `FIXTURE_BIND_ADDRESS` and `ARRCHIVE_INDEXER=1` explicit. The native filesystem is inspected: exFAT requires an imported copy with a different inode and identical SHA-256 contents; other filesystems retain the hardlink requirement. This tests the manager's ordinary copy fallback without changing its configuration. `ARRCHIVE_BROWSER=0` explicitly runs the API stream check without claiming browser playback; otherwise the browser-result handshake remains required. `ARRCHIVE_MEDIA=tv` selects the television fixture. Cleanup removes only the tracked generated-media artifacts, leaving the installation intact.
 
 `native_credentials.py` also accepts `{"password":"<generated-test-password>","singlePackage":"<namespaced-id>"}` on stdin to scan all installed services, their configuration volumes, installed snapshots and Suite Manager state. It discovers the gateway when present. It checks the generated password against environments, logs and state, and machine keys against logs. Only counts and pass/fail facts are printed; media and encrypted backup contents remain outside the scan.
 
-`shared_session_browser.cjs` tests a native installed package's actual HTTPS routes with Playwright. Set `MOS_SOURCE_ROOT`, `LAB_PROJECT_URL`, `MOS_LAB_SSH_KEY` and `MOS_LAB_KNOWN_HOSTS`; optionally set `MOS_LAB_ADDRESS` and `MOS_LAB_SSH`. The current lab fixture expects the source at `/home/mos/project-package-validation` and `native_credentials.py` copied to `/home/mos/shared-session-native-credentials.py`. Its root-only `session_identities.cjs` helper creates two uniquely named Jellyfin users, keeps generated passwords in memory and records only user IDs/names in its temporary cleanup journal. The test verifies one sign-in across the three managers and qBittorrent's real interfaces and their live connections, direct deep links, legacy redirects, administrator/viewer separation, forged-cookie/API-key rejection, protected writes, origin checks, role revocation, logout and failure when the authentication service is stopped. It restarts that service and deletes its own users/tags in cleanup. It does not reset the owner's password or change sources, media or quality choices. Run generated-download checks in a separate disposable instance when the owner's native installation contains real sources.
+`shared_session_browser.cjs` verifies the native HTTPS routes, administrator
+and viewer access, session revocation, and recovery after restarting the
+authentication service. Set the SSH variables above plus `LAB_PROJECT_URL` and
+`ARRCHIVE_NATIVE_SINGLE_PACKAGE`. The staged checkout supplies the identity
+and credential-scan helpers. The harness creates and cleans up its own test
+users and tags.
 
 `native_storage.cjs` checks an installed single package's actual Docker mounts and native filesystem. Run it as root with `ARRCHIVE_NATIVE_SINGLE_PACKAGE=<namespaced-id>`. It verifies UID/GID 61000 for all writers and their configuration-volume roots, one shared folder across the five media consumers, cross-service reads, hardlinks where supported (copies on exFAT/FAT32), moves, timestamp/mode operations, and read-only rejection in Jellyfin and the hub. Its files live in a uniquely named temporary directory inside the app's media folder and are removed in `finally`; it does not change mounts, drive ownership or app configuration.
 
@@ -57,7 +89,7 @@ For an already installed single package, `native_workflow.cjs` accepts `ARRCHIVE
 
 Set `ARRCHIVE_BROWSER_REQUEST=1` on `native_workflow.cjs` to request media through Seerr's owner page instead of its machine-key API. `REQUEST_READY` supplies the fixture identity and scratch directory; the browser must sign in and submit that exact request. The harness observes the resulting real request and stops on a `request-browser-failed` marker. Browser playback still uses the separate `BROWSER_READY` handshake. Television cleanup tracks and checks the parent series as well as the episode; fixtures refuse to overwrite existing media.
 
-`restore_root.cjs` tests a MOS checkout's real Restic directory restoration on the disposable Linux lab. It creates its own small repository and non-root-owned source, verifies root ownership, setgid mode, extended attribute and timestamp, and tests writing as that owner after restoration. It removes its own repository and temporary directories. `attach_drives.cjs` is strictly lab fixture infrastructure: a root-owned `/etc/mos-lab/` configuration lists disk images on the unlocked lab vault. It attaches loop devices and lets MOS perform all mounting and app access; it ships no production storage fallback.
+`restore_root.cjs` tests a MOS checkout's real Restic directory restoration on the disposable Linux lab. It creates its own small repository and non-root-owned source, verifies root ownership, setgid mode, extended attribute and timestamp, and tests writing as that owner after restoration. It removes its own repository and temporary directories.
 
 ## Historical independent-app checks
 
@@ -88,10 +120,10 @@ sudo env MOS_SOURCE_ROOT=/path/to/private/mos \
 To exercise a request through a local generated-media source, add these environment values to that command:
 
 ```sh
-ARRCHIVE_WORKFLOW=1 ARRCHIVE_INDEXER=1 FIXTURE_BIND_ADDRESS=192.168.30.12
+ARRCHIVE_WORKFLOW=1 ARRCHIVE_INDEXER=1 FIXTURE_BIND_ADDRESS="$LAB_PRIVATE_IPV4"
 ```
 
-Use the lab's own private IPv4 address. The temporary HTTP server serves only the generated fixture and its Torznab responses; it closes when the check finishes. Application administration ports are never published. The request uses public movie metadata, so the applications need their ordinary metadata connectivity. No tracker credentials or external media download is involved.
+Set `LAB_PRIVATE_IPV4` locally to the test host's private IPv4 address. The temporary HTTP server serves the generated fixture and its Torznab responses and closes when the check finishes. Application administration ports are never published. The request uses public movie metadata, so the applications need their ordinary metadata connectivity.
 
 With `ARRCHIVE_INDEXER=1`, Prowlarr synchronizes the temporary source to Radarr, and a Seerr request triggers actual release selection and qBittorrent downloading. Without that flag, the fixture adds its torrent explicitly through qBittorrent's API. Both modes check automatic Radarr import, source/library inode equality, read-only media-player access, Jellyfin indexing and a byte-range stream. The generated blue video uses a real title only for metadata matching; it is not the named film.
 

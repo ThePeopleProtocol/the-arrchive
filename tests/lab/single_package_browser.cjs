@@ -1,14 +1,15 @@
 const path=require('node:path');
 const crypto=require('node:crypto');
+const net=require('node:net');
 const {spawn,execFile}=require('node:child_process');
 const {promisify}=require('node:util');
-const {chromium,expect}=require(path.join(process.env.MOS_SOURCE_ROOT,'node_modules/@playwright/test'));
+const {required,sshTarget,remoteCommand}=require('./lab_target.cjs');
+const {address:host,source,ssh,args}=sshTarget();
+if(net.isIP(host)!==4 || !/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host)){
+  throw Error('MOS_LAB_ADDRESS must be a private IPv4 address for the browser fixture.');
+}
+const {chromium,expect}=require(path.join(required('MOS_SOURCE_ROOT'),'node_modules/@playwright/test'));
 const execute=promisify(execFile);
-const ssh=process.env.MOS_LAB_SSH || 'C:/Windows/System32/OpenSSH/ssh.exe';
-const host=process.env.MOS_LAB_ADDRESS;
-const key=process.env.MOS_LAB_SSH_KEY,knownHosts=process.env.MOS_LAB_KNOWN_HOSTS;
-if(!/^192\.168\.\d+\.\d+$/.test(host || '') || !key || !knownHosts)throw Error('Provide the disposable lab address, SSH key and known-hosts file.');
-const args=['-i',key,'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+knownHosts,'mos@'+host];
 const account={username:'arrchive-browser@example.test',email:'arrchive-browser@example.test',password:crypto.randomBytes(24).toString('base64url')};
 async function qualify(event){
   if(!/^\/tmp\/arrchive-single-package-[A-Za-z0-9_-]+$/.test(event.root))throw Error('Unexpected fixture root');
@@ -50,7 +51,9 @@ async function qualify(event){
 (async()=>{
   const probe=await chromium.launch({headless:true,...(process.env.MOS_BROWSER_CHANNEL?{channel:process.env.MOS_BROWSER_CHANNEL}:{})});await probe.close();
   const media=process.env.ARRCHIVE_MEDIA || 'movie';if(!['movie','tv'].includes(media))throw Error('Choose movie or tv');
-  const command='sudo env ARRCHIVE_SOURCE_ROOT=/home/mos/arrchive-single-source ARRCHIVE_WORKFLOW=1 ARRCHIVE_INDEXER=1 ARRCHIVE_BROWSER=1 ARRCHIVE_MEDIA='+media+' FIXTURE_BIND_ADDRESS='+host+' node /home/mos/arrchive-single-source/tests/lab/single_package.cjs';
+  const command=remoteCommand('sudo','env','ARRCHIVE_SOURCE_ROOT='+source,'ARRCHIVE_WORKFLOW=1',
+    'ARRCHIVE_INDEXER=1','ARRCHIVE_BROWSER=1','ARRCHIVE_MEDIA='+media,'FIXTURE_BIND_ADDRESS='+host,
+    'node',path.posix.join(source,'tests/lab/single_package.cjs'));
   const child=spawn(ssh,[...args,command],{stdio:['pipe','pipe','pipe']});
   let pending='',browserWork=null;
   child.stdout.on('data',data=>{pending+=data;let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end).trim();pending=pending.slice(end+1);if(line.startsWith('BROWSER_READY ')){browserWork=qualify(JSON.parse(line.slice(14))).catch(error=>{console.error(error.message);process.exitCode=1;});}else console.log(line);}});

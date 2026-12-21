@@ -8,9 +8,9 @@ Install one MOS app, choose your drive and app sign-in, then open **Watch** to e
 
 The development package under `.mos/arrchive/` includes Jellyfin and a front page for navigation, source readiness, TV connection details, Quick Connect approval and the three request-quality presets. All components belong to one installation, update and removal lifecycle.
 
-Use the [eight-service 0.4.7 preview](https://github.com/ThePeopleProtocol/the-arrchive/tree/v0.4.7) for the HP lab's evaluated MOS runtime. The nine-service 0.5.0 package on `main` adds experimental Unpackerr and exceeds that runtime's eight-service limit. See the [validation record](docs/VALIDATION.md#native-candidate-and-single-file-archives-2026-12-18).
+Use the [eight-service 0.4.7 preview](https://github.com/ThePeopleProtocol/the-arrchive/tree/v0.4.7) with MOS builds that enforce the evaluated eight-service limit. The nine-service 0.5.0 package on `main` adds experimental Unpackerr and exceeds that limit. See the [validation record](docs/VALIDATION.md#native-candidate-and-single-file-archives-2026-12-18).
 
-**This is a prototype, not a public release.** MOS staging implements `additionalMounts` and ownerless writable storage for the unreleased MOS 0.25.0, following [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). A local build combining that upstream code with three independent MOS fixes passed native installation, physical-NTFS hardlinks, movie and television browser workflows, drive eject/reopen, reboot and recovery on the HP lab. The package requires `minimumMosVersion: 0.25.0`; do not bypass that guard on older MOS builds. See the [validation record](docs/VALIDATION.md) for exact versions, fixes and limits.
+**Arrchive is a prototype.** MOS staging implements `additionalMounts` and ownerless writable storage for the unreleased MOS 0.25.0, following [MOS issue #378](https://github.com/rpuls/my-own-suite/issues/378). A development build passed native installation, NTFS hardlinks, movie and television browser workflows, drive eject and reopen, reboot and recovery. The package requires `minimumMosVersion: 0.25.0`. See the [validation record](docs/VALIDATION.md) for the tested versions, fixes and limits.
 
 The maintainer recommended this architecture in [the earlier review](https://github.com/rpuls/my-own-suite/pull/377#issuecomment-7462987331). Cross-app storage grants and an app-pack coordinator are no longer required. The old recipes are retained only as test fixtures under `tests/fixtures/legacy-packages/`, outside this branch's catalog.
 
@@ -26,15 +26,13 @@ There are no bundled sources, memberships or media. Configuration backups do not
 
 Sign in to the project once to open Prowlarr, Radarr, Sonarr and qBittorrent. They share that session at `/sources/`, `/movies/`, `/series/` and `/downloads/`; bookmarked standalone addresses redirect there. Their original interfaces remain intact. The experimental OIDC build can use MOS owner sign-in for the project and Jellyfin after explicit opt-in in MOS. Password access remains available. Seerr retains its separate sign-in.
 
-## Trying a prepared lab installation
+## Trying Arrchive on a test installation
 
 1. Choose **Sign in with My Own Suite** when enabled in MOS. Password access remains under **Sign in with email and password**. Use the app settings in MOS to choose a new app password.
 2. **Watch** continues to Jellyfin through OIDC for the MOS owner. A fresh installation starts with an empty library.
 3. Keep **Balanced (1080p)** or choose another request-quality preset on the front page.
 4. Open **Manage sources in Prowlarr** to add your own source; the project session opens it directly. No provider or credentials are selected for you.
 5. Open **Discover** in Jellyfin Web to request a movie or series, then watch it in Jellyfin once available.
-
-The HP lab uses a physical USB drive for media and its configuration backups. Use the tagged preview when adding the package source to a compatible MOS test server.
 
 ## Development and testing
 

@@ -62,6 +62,6 @@ Review this small policy list when updating the package.
 preservation, duplicate avoidance, concurrent jobs, revocation and host changes.
 The isolated lab workflow runs the same orchestration against real Prowlarr with
 a private Torznab fixture, then follows generated media through download/import.
-`tests/lab/source_preflight.cjs` tests public sources without saving or syncing any.
+`tests/lab/source_preflight.cjs` tests public sources without saving or syncing any. Run it on a disposable MOS installation with `ARRCHIVE_NATIVE_SINGLE_PACKAGE` set to the installed Arrchive package ID.
 The native browser test checks preset visibility and authorization without pressing
 the buttons on the owner's installed stack.
