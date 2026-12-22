@@ -2,19 +2,41 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.5.2",
-    "appVersion":  "0.5.2",
+    "version":  "0.5.3",
+    "appVersion":  "0.5.3",
     "oidc": {"redirectPaths":["/auth/mos/callback","/OidcLogin/Callback"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
                           "amd64",
                           "arm64"
                       ],
-    "summary":  "Your personal streaming system: discover, request and watch films and series.",
+    "summary":  "Watch, discover and request movies and series in Jellyfin.",
     "category":  "media",
     "icon":  "icon.svg",
     "catalog":  {
-                    "description":  "One personal streaming system, powered by Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and qBittorrent. Watch and request media, choose an understandable quality preset, and add your own authorised download sources. Advanced service settings remain available.",
+                    "description":  "Jellyfin is where your household watches its library, discovers movies and series, and requests new titles through Seerr. Arrchive guides you through choosing optional download sources and the default quality for new requests. Use Arrchive settings to connect a TV with Quick Connect or open the individual download and request tools.",
+                    "screenshots":  [
+                                       {
+                                           "src":  "screenshots/sign-in.jpg",
+                                           "alt":  "Arrchive welcome page with My Own Suite sign-in, email sign-in and a link to Jellyfin",
+                                           "caption":  "Sign in with My Own Suite or open Jellyfin with a household account"
+                                       },
+                                       {
+                                           "src":  "screenshots/download-sources.jpg",
+                                           "alt":  "First setup step showing two optional source groups and a link to Prowlarr",
+                                           "caption":  "Review optional download sources or set them up later"
+                                       },
+                                       {
+                                           "src":  "screenshots/request-quality-phone.jpg",
+                                           "alt":  "Phone view of the three request quality options with Balanced 1080p selected",
+                                           "caption":  "Choose the default quality for future requests"
+                                       },
+                                       {
+                                           "src":  "screenshots/arrchive-settings.jpg",
+                                           "alt":  "Arrchive settings with download sources, request quality, devices and advanced tools",
+                                           "caption":  "Manage settings and get back to Jellyfin"
+                                       }
+                                   ],
                     "tags":  [
                                  "streaming",
                                  "media",
@@ -410,6 +432,10 @@
                          "qbittorrent-mos-reconcile",
                          "web.js",
                          "web.css",
+                         "screenshots/sign-in.jpg",
+                         "screenshots/download-sources.jpg",
+                         "screenshots/request-quality-phone.jpg",
+                         "screenshots/arrchive-settings.jpg",
                          "navigation.js",
                          "onboarding.cjs",
                          "jellyfin-theme.cjs",
