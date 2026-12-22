@@ -67,6 +67,7 @@ button:disabled { opacity: .58; cursor: default; }
 }
 .text-button:hover, .brand:hover { color: var(--accent); background: transparent; }
 :focus-visible { outline: 3px solid #9edbff; outline-offset: 3px; }
+h1[tabindex="-1"]:focus-visible { outline: none; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
