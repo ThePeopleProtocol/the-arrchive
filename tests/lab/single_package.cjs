@@ -124,10 +124,10 @@ async function main(){
       });req.on('error',reject);if(data)req.write(data);req.end();
     });
     const watchHeaders={Host:'arrchive-watch.fixture.test'};
-    const engineRoom=await throughGateway('/arrchive-settings',watchHeaders);
-    assert.equal(engineRoom.status,302);
-    assert.equal(engineRoom.headers.get('location'),'http://arrchive.fixture.test/?view=settings');
-    assert.equal(engineRoom.headers.get('cache-control'),'no-store');
+    const settingsShortcut=await throughGateway('/arrchive-settings',watchHeaders);
+    assert.equal(settingsShortcut.status,302);
+    assert.equal(settingsShortcut.headers.get('location'),'http://arrchive.fixture.test/?view=settings');
+    assert.equal(settingsShortcut.headers.get('cache-control'),'no-store');
     for(const entry of ['/web/','/web/index.html']){
       const cached=await throughGateway(entry,{...watchHeaders,'If-None-Match':'*','If-Modified-Since':new Date().toUTCString()});
       assert.equal(cached.status,200,entry+' must serve a fresh Jellyfin entry page');
@@ -144,6 +144,10 @@ async function main(){
     assert.equal(art.headers.get('content-type'),'image/webp');
     const icon=await throughGateway('/icon.svg');
     assert.equal(icon.status,200);
+    const shortcutIcon=await throughGateway('/arrchive-icon.svg',watchHeaders);
+    assert.equal(shortcutIcon.status,200);
+    assert.equal(shortcutIcon.headers.get('content-type'),'image/svg+xml');
+    assert.equal(await shortcutIcon.text(),await icon.text());
     assert.equal(icon.headers.get('content-type'),'image/svg+xml');
     assert.equal(await icon.text(),fs.readFileSync(path.join(directory,manifest.icon),'utf8'));
     assert.notEqual((await throughGateway('/brand/films.png')).status,200);

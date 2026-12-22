@@ -9,11 +9,11 @@ RUN mkdir /plugin && unzip -q /plugin.zip -d /plugin && \
     tar -xOzf /corresponding-source.tar.gz Jellyfin-Enhanced-d069c38269ccfdc751f5f594bc53108e061ac363/LICENSE > /plugin/COPYING
 FROM mcr.microsoft.com/dotnet/sdk@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS enhanced-build
 COPY --from=enhanced /corresponding-source.tar.gz /tmp/enhanced.tar.gz
-COPY jellyfin-engine-room.js /tmp/jellyfin-engine-room.js
+COPY jellyfin-arrchive-settings.js /tmp/jellyfin-arrchive-settings.js
 WORKDIR /src
 RUN tar -xzf /tmp/enhanced.tar.gz --strip-components=1 && \
     printf '\n' >> Jellyfin.Plugin.JellyfinEnhanced/js/enhanced/settingspanel/ui-entry-points.js && \
-    cat /tmp/jellyfin-engine-room.js >> Jellyfin.Plugin.JellyfinEnhanced/js/enhanced/settingspanel/ui-entry-points.js && \
+    cat /tmp/jellyfin-arrchive-settings.js >> Jellyfin.Plugin.JellyfinEnhanced/js/enhanced/settingspanel/ui-entry-points.js && \
     dotnet restore Jellyfin.Plugin.JellyfinEnhanced/JellyfinEnhanced.csproj --locked-mode && \
     dotnet build Jellyfin.Plugin.JellyfinEnhanced/JellyfinEnhanced.csproj --no-restore -c Release -o /build
 FROM jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
@@ -22,7 +22,7 @@ COPY --from=sso /corresponding-source.tar.gz /opt/project-sso-source/oidc-login-
 COPY --from=enhanced /plugin /opt/project-enhanced
 COPY --from=enhanced-build /build/Jellyfin.Plugin.JellyfinEnhanced.dll /opt/project-enhanced/Jellyfin.Plugin.JellyfinEnhanced.dll
 COPY --from=enhanced /corresponding-source.tar.gz /opt/project-enhanced-source/Jellyfin-Enhanced-12.19.0.0.tar.gz
-COPY jellyfin-engine-room.js /opt/project-enhanced-source/jellyfin-engine-room.js
+COPY jellyfin-arrchive-settings.js /opt/project-enhanced-source/jellyfin-arrchive-settings.js
 COPY jellyfin-entrypoint.sh /usr/local/bin/project-jellyfin
 COPY brand/licenses/jellyfin-oidc*.txt /opt/project-sso/
 RUN sed -i 's/\r$//' /usr/local/bin/project-jellyfin && chmod 0755 /usr/local/bin/project-jellyfin

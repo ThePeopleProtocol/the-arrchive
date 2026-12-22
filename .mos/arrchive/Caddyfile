@@ -58,6 +58,10 @@
 			header Cache-Control "no-store"
 			redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/?view=settings 302
 		}
+		handle /arrchive-icon.svg {
+			rewrite * /icon.svg
+			reverse_proxy arrchive:8088
+		}
 		# A 304 response bypasses Jellyfin Enhanced's entry-page script injection.
 		@webEntry path /web /web/ /web/index.html
 		handle @webEntry {

@@ -45,7 +45,7 @@ library images, item links, and Enhanced Discover integration. Disable it in
 select **Save appearance**, then reload Jellyfin. This removes the marked theme
 block and preserves other Custom CSS and the Discover label.
 
-In Jellyfin Web, open the account menu and select **Arrchive engine room**.
+In Jellyfin Web, open the account menu and select **Arrchive settings**.
 The link opens Arrchive settings in a new tab. On layouts that open Jellyfin
 Settings directly from the account button, the link appears in that settings
 list. Jellyfin administrators see the link. Arrchive still checks the account's
