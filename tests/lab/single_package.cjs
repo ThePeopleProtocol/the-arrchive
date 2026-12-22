@@ -138,6 +138,10 @@ async function main(){
     const art=await throughGateway('/brand/dusk.webp');
     assert.equal(art.status,200);
     assert.equal(art.headers.get('content-type'),'image/webp');
+    const icon=await throughGateway('/icon.svg');
+    assert.equal(icon.status,200);
+    assert.equal(icon.headers.get('content-type'),'image/svg+xml');
+    assert.equal(await icon.text(),fs.readFileSync(path.join(directory,manifest.icon),'utf8'));
     assert.notEqual((await throughGateway('/brand/films.png')).status,200);
     const hub='http://'+apps.get('arrchive').ip+':8088';
     assert.equal((await fetch(hub+'/api/status')).status,401);

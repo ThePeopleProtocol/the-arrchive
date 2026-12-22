@@ -133,8 +133,8 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
       return response.end(html);
     }
-    const assets = {'/web.js': 'text/javascript', '/navigation.js': 'text/javascript', '/web.css': 'text/css', '/brand/dusk.webp': 'image/webp'};
-    const type = assets[route] || (/^\/brand\/(arrchive|jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(route) ? 'image/svg+xml' : null);
+    const assets = {'/web.js': 'text/javascript', '/navigation.js': 'text/javascript', '/web.css': 'text/css', '/icon.svg': 'image/svg+xml', '/brand/dusk.webp': 'image/webp'};
+    const type = assets[route] || (/^\/brand\/(jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(route) ? 'image/svg+xml' : null);
     if (!type) return send(response, 404, {});
     response.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-store'});
     response.end(fs.readFileSync(path.join(root, route.slice(1))));

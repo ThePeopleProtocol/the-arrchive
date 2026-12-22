@@ -99,7 +99,7 @@ const server=http.createServer(async(request,response)=>{
     }
     if(request.method==='GET' && url.pathname==='/health'){const status=await runtimeHealth();send(response,status.ready?200:503,status);return;}
     if(request.method==='GET' && url.pathname==='/api/entrypoints'){const urls=runtime.publicUrls();send(response,200,{watch:urls.watch,requests:urls.requests});return;}
-    if(request.method==='GET' && (/^\/brand\/(arrchive|jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(url.pathname)||url.pathname==='/brand/dusk.webp')){
+    if(request.method==='GET' && (/^\/brand\/(jellyfin|seerr|radarr|sonarr|prowlarr|qbittorrent)\.svg$/.test(url.pathname)||['/icon.svg','/brand/dusk.webp'].includes(url.pathname))){
       response.writeHead(200,{'Content-Type':url.pathname.endsWith('.webp')?'image/webp':'image/svg+xml','Cache-Control':'public, max-age=3600'});response.end(fs.readFileSync(path.join(__dirname,url.pathname)));return;
     }
     if(request.method==='GET' && ['/', '/web.js','/web.css','/navigation.js'].includes(url.pathname)){

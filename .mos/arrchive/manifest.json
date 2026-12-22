@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.5.1",
-    "appVersion":  "0.5.1",
+    "version":  "0.5.2",
+    "appVersion":  "0.5.2",
     "oidc": {"redirectPaths":["/auth/mos/callback","/OidcLogin/Callback"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
@@ -414,7 +414,6 @@
                          "onboarding.cjs",
                          "jellyfin-theme.cjs",
                          "jellyfin-theme.css",
-                         "brand/arrchive.svg",
                          "brand/dusk.webp",
                          "brand/jellyfin.svg",
                          "brand/seerr.svg",
