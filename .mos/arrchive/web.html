@@ -38,9 +38,12 @@
       <button id="recheck" type="button">Check again</button>
     </section>
     <section id="opening" hidden>
-      <h1 tabindex="-1">Opening Jellyfin…</h1>
-      <p class="lead">Continue to your library.</p>
-      <a class="button" data-watch>Open Jellyfin</a>
+      <h1 id="opening-title" tabindex="-1">Opening Jellyfin…</h1>
+      <p class="lead" id="opening-description">Continue to your library.</p>
+      <div class="actions-bar">
+        <a class="button" data-watch>Open Jellyfin</a>
+        <a class="button quiet" id="watch-settings" href="/?view=settings" hidden>Arrchive settings</a>
+      </div>
     </section>
 
     <div id="content" hidden>

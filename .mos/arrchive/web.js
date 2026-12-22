@@ -158,9 +158,16 @@ function openWatch() {
   if (navigating) return;
   navigating = true;
   show('opening');
-  requestAnimationFrame(() => requestAnimationFrame(() => location.replace(status.watchSignIn || status.urls.watch)));
+  history.replaceState({...history.state, arrchiveWatchHandoff: true}, '');
+  requestAnimationFrame(() => requestAnimationFrame(() => location.assign(status.watchSignIn || status.urls.watch)));
 }
-async function enter() {
+function showWatchReturn() {
+  get('opening-title').textContent = 'The Arrchive';
+  get('opening-description').textContent = 'Continue to your library or manage Arrchive.';
+  get('watch-settings').hidden = false;
+  show('opening');
+}
+async function enter({returningFromWatch = false} = {}) {
   if (refreshing || navigating) return;
   refreshing = true;
   try {
@@ -185,7 +192,7 @@ async function enter() {
         if (target.settings || target.returnTo) notice('Only Arrchive administrators can manage this installation.', true);
         break;
       case 'onboarding': show(status.onboarding === 'quality' ? 'quality-panel' : 'source-panel'); break;
-      case 'watch': openWatch(); break;
+      case 'watch': if (returningFromWatch) showWatchReturn(); else openWatch(); break;
       case 'recovery': recover(); break;
     }
   } catch (error) {
@@ -515,7 +522,7 @@ window.addEventListener('pagehide', stopSources);
 window.addEventListener('pageshow', event => {
   if (event.persisted) {
     navigating = false;
-    if (screen === 'opening') void enter();
+    if (screen === 'opening') void enter({returningFromWatch: true});
     else void refreshStatus();
   }
 });
@@ -523,4 +530,6 @@ window.addEventListener('focus', () => void refreshStatus());
 document.addEventListener('visibilitychange', () => void refreshStatus());
 setInterval(() => void refreshStatus(), 15000);
 void signInOptions;
-void enter();
+const returningFromWatch = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' &&
+  history.state?.arrchiveWatchHandoff === true;
+void enter({returningFromWatch});

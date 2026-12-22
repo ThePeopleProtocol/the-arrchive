@@ -2,8 +2,8 @@
     "manifestVersion":  1,
     "id":  "arrchive",
     "name":  "The Arrchive",
-    "version":  "0.5.3",
-    "appVersion":  "0.5.3",
+    "version":  "0.5.4",
+    "appVersion":  "0.5.4",
     "oidc": {"redirectPaths":["/auth/mos/callback","/OidcLogin/Callback"],"tokenEndpointAuthMethod":"client_secret_basic"},
     "minimumMosVersion":  "0.25.0",
     "architectures":  [
@@ -386,7 +386,19 @@
                                             "id":  "start",
                                             "type":  "steps",
                                             "title":  "Watch and request",
-                                            "body":  "Open Arrchive. Watch opens Jellyfin; Discover opens Seerr. Choose Storage saver, Balanced or Blu-ray for new requests in Arrchive settings."
+                                            "body":  "Open Arrchive to set up your library, then use Discover in Jellyfin to browse and request movies and series. After Arrchive opens Jellyfin, your browser’s Back button takes you to the Arrchive settings link."
+                                        },
+                                        {
+                                            "id":  "settings",
+                                            "type":  "values",
+                                            "title":  "Open Arrchive settings",
+                                            "values":  [
+                                                           {
+                                                               "label":  "Arrchive settings address",
+                                                               "value":  "${app.publicUrl}?view=settings",
+                                                               "copy":  true
+                                                           }
+                                                       ]
                                         },
                                         {
                                             "id":  "sources",

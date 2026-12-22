@@ -31,7 +31,9 @@ changes preserve setup progress.
 
 After setup, the regular Arrchive URL opens Jellyfin. Use `/?view=settings`
 on the Arrchive host to manage sources, request quality, devices, and advanced
-tools. Manager deep links and the explicit settings destination survive Arrchive
+tools. The MOS setup guide provides a copyable settings address. Browser Back
+from an Arrchive-to-Jellyfin handoff offers an Arrchive settings link.
+Manager deep links and the explicit settings destination survive Arrchive
 sign-in. Jellyfin and Seerr still manage their own sessions.
 
 ## Jellyfin Web appearance

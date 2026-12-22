@@ -11,7 +11,7 @@ function read(name,fallback){try{return JSON.parse(fs.readFileSync(path.join(con
 function write(name,value){fs.mkdirSync(configRoot,{recursive:true});const target=path.join(configRoot,name);fs.writeFileSync(target+'.tmp',JSON.stringify(value)+'\n',{mode:0o600});fs.renameSync(target+'.tmp',target);}
 function settings(){return read('arrchive-settings.json',{quality:'balanced'});}
 const onboarding=require('./onboarding.cjs').createOnboarding({read,write,SetupError});
-const {syncBranding}=require('./jellyfin-theme.cjs');
+const {syncBranding,discoveryNavCss}=require('./jellyfin-theme.cjs');
 let brandingWarning;
 async function configureBranding(){
   let warning;
@@ -197,11 +197,6 @@ function configureOidc(){
   return oidcWork??=require('./jellyfin-oidc.cjs').configure({request,owner:oidcOwner,watchUrl:publicUrls().watch,readState:()=>read('arrchive-jellyfin-oidc.json',{}),saveState:value=>write('arrchive-jellyfin-oidc.json',value)}).finally(()=>{oidcWork=null;});
 }
 const enhancedConfigRoute='/Plugins/f69e946a-4b3c-4e9a-8f0a-8d7c1b2c4d9b/Configuration';
-const discoveryNavCss=`/* Arrchive discovery navigation */
-@media (min-width: 62rem) {
-  #je-native-tab-link-recommendations { width: auto; padding-inline: .75em; gap: .35em; }
-  #je-native-tab-link-recommendations::after { content: "Discover"; }
-}`;
 let enhancedConfigurationWarning=false;
 async function configureJellyfinDiscovery(){
   const seerrKey=key('seerr');

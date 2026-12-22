@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {mergeTheme, syncBranding} = require('../.mos/arrchive/jellyfin-theme.cjs');
+const {mergeTheme, syncBranding, discoveryNavCss} = require('../.mos/arrchive/jellyfin-theme.cjs');
 const start = '/* Arrchive theme start */';
 const end = '/* Arrchive theme end */';
 const theme = '/* Version 1 */\n.homePage { color: white; }';
@@ -52,4 +52,23 @@ test('branding preserves other fields, avoids redundant POSTs and can retry a te
   await syncBranding({...options, enabled: false});
   assert.equal(posts, 3);
   assert.equal(branding.CustomCss, '/* owner */\n\n' + discoveryCss);
+});
+
+test('shipping the wider Discover button replaces the legacy rules once', async () => {
+  const legacy = `/* Arrchive discovery navigation */
+@media (min-width: 62rem) {
+  #je-native-tab-link-recommendations { width: auto; padding-inline: .75em; gap: .35em; }
+  #je-native-tab-link-recommendations::after { content: "Discover"; }
+}`;
+  let branding = {CustomCss: '/* owner */\n' + legacy + '\n/* other rules */'};
+  let posts = 0;
+  const request = async (service, route, options) => {
+    if (options?.method === 'POST') { posts++; branding = options.data; }
+    return branding;
+  };
+  const options = {request, theme, enabled: false, discoveryCss: discoveryNavCss};
+  await syncBranding(options);
+  await syncBranding(options);
+  assert.equal(branding.CustomCss, '/* owner */\n' + discoveryNavCss + '\n/* other rules */');
+  assert.equal(posts, 1);
 });
