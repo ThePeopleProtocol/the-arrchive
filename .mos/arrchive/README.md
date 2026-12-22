@@ -45,10 +45,11 @@ library images, item links, and Enhanced Discover integration. Disable it in
 select **Save appearance**, then reload Jellyfin. This removes the marked theme
 block and preserves other Custom CSS and the Discover label.
 
-Jellyfin Web 12.4.0 with Enhanced 12.19.0.0 keeps its native Home rows. The
-supported configuration surfaces used here provide no administrator-only
-account link to Arrchive or personalized playback banner. Use the Arrchive
-settings URL directly.
+In Jellyfin Web, open the account menu and select **Arrchive engine room**.
+The link opens Arrchive settings in a new tab. On layouts that open Jellyfin
+Settings directly from the account button, the link appears in that settings
+list. Jellyfin administrators see the link. Arrchive still checks the account's
+permissions when opening its settings.
 
 ## Archive extraction
 
@@ -163,8 +164,10 @@ layout, look for **Discover** and the download icon in the header. The preview u
 Jellyfin's server-served web interface. On native TV clients you can continue
 watching, and use Jellyfin Web on another device to discover and request.
 
-The Jellyfin image ships [Jellyfin Enhanced 12.19.0.0](https://github.com/n00bcodr/Jellyfin-Enhanced/releases/tag/12.19.0.0)
-and its GPL-3.0 corresponding source. Arrchive configures it during background
+The Jellyfin image builds [Jellyfin Enhanced 12.19.0.0](https://github.com/n00bcodr/Jellyfin-Enhanced/releases/tag/12.19.0.0)
+with Arrchive's administrator menu entry. The image includes the pinned
+GPL-3.0 source and the added JavaScript in `/opt/project-enhanced-source`.
+Arrchive configures the plugin during background
 reconciliation after account setup. The plugin proxies requests to Seerr using
 the internal integration key and links viewers by Jellyfin user ID. On first
 use, an unlinked Jellyfin viewer is imported with Seerr's default user

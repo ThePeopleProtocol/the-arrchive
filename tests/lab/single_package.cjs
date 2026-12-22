@@ -124,6 +124,10 @@ async function main(){
       });req.on('error',reject);if(data)req.write(data);req.end();
     });
     const watchHeaders={Host:'arrchive-watch.fixture.test'};
+    const engineRoom=await throughGateway('/arrchive-settings',watchHeaders);
+    assert.equal(engineRoom.status,302);
+    assert.equal(engineRoom.headers.get('location'),'http://arrchive.fixture.test/?view=settings');
+    assert.equal(engineRoom.headers.get('cache-control'),'no-store');
     for(const entry of ['/web/','/web/index.html']){
       const cached=await throughGateway(entry,{...watchHeaders,'If-None-Match':'*','If-Modified-Since':new Date().toUTCString()});
       assert.equal(cached.status,200,entry+' must serve a fresh Jellyfin entry page');

@@ -54,6 +54,10 @@
 	}
 	@watch host {$WATCH_HOST}
 	handle @watch {
+		handle /arrchive-settings {
+			header Cache-Control "no-store"
+			redir {$PUBLIC_SCHEME}://{$PUBLIC_HOST}/?view=settings 302
+		}
 		# A 304 response bypasses Jellyfin Enhanced's entry-page script injection.
 		@webEntry path /web /web/ /web/index.html
 		handle @webEntry {
